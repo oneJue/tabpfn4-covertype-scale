@@ -1,0 +1,61 @@
+results/runs_main.json
+  s_d70eb2f62e5534::t_de258991be6843 1-71
+results/runs_baseline35.json
+  s_d70eb2f62e5534::t_9e6f6491cd00b6 1-74
+build_video.py
+  s_d70eb2f62e5534::t_be5c0e26f1ea07 1-120
+make_report.py
+  s_d70eb2f62e5534::t_a500cc595f95f8 1-172
+results/marginal_gains.md
+  s_d70eb2f62e5534::t_027a803a6d23bf 1-2
+results/model_comparison.md
+  s_d70eb2f62e5534::t_3f0363868a6d41 1-5
+results/results_table.md
+  s_d70eb2f62e5534::t_a992a730f8b9a6 1-5
+media/narration.json
+  s_d70eb2f62e5534::t_fb3838c2812851 1-8
+results/summary.csv
+  s_d70eb2f62e5534::t_34da11a5763e8c 1-4
+requirements.txt
+  s_d70eb2f62e5534::t_b3f7c437d9c4ca 1-4
+results/model_comparison.csv
+  s_d70eb2f62e5534::t_5e48ffec273d2c 1-4
+submission.md
+  s_d70eb2f62e5534::t_32319c4960f773 1-10
+LICENSE
+  s_d70eb2f62e5534::t_610a5efb8dae40 1-21
+.gitignore
+  s_d70eb2f62e5534::t_8746fe30d58f01 1-10
+DATA.md
+  s_d70eb2f62e5534::t_bf7da089ef4779 1-11
+run_all.sh
+  s_d70eb2f62e5534::t_a3977fdeed3d0b 1-19
+results/metadata.json
+  s_d70eb2f62e5534::t_88c4a01ec3ff06 1-28
+README.md
+  s_d70eb2f62e5534::t_42a5639292bbf7 1-95
+make_video.py
+  s_d70eb2f62e5534::t_2f37a929dbd18e 1-195
+run_experiment.py
+  s_d70eb2f62e5534::t_ea7c54b03bbb46 1-270
+results/account_usage.txt
+  s_d70eb2f62e5534::t_a34eda3c22eda1 1
+make_comparison.py
+  s_d70eb2f62e5534::t_4a5f780c3fe683 1-125
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8e162dc8085a7f509023d63333c3f9a884bcd88f",
+  "prompts": {},
+  "sessions": {
+    "s_d70eb2f62e5534": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a253fa-e31a-7a31-8fd3-184d4b9e6f15",
+        "model": "DeepSeek-V4.1-Flash-1017"
+      },
+      "human_author": "oneJue <oneJue@users.noreply.github.com>"
+    }
+  }
+}
