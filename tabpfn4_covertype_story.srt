@@ -1,0 +1,146 @@
+1
+00:00:00,000 --> 00:00:04,178
+A rider gets into a New York yellow cab and
+gives the driver a destination.
+
+2
+00:00:04,178 --> 00:00:06,077
+How many minutes until they arrive?
+
+3
+00:00:06,077 --> 00:00:11,170
+We estimate duration at pickup, when the
+origin, destination zone and pickup time are
+
+4
+00:00:11,170 --> 00:00:11,534
+known.
+
+5
+00:00:11,534 --> 00:00:16,212
+We learn from earlier trips and score the
+estimates on 28,000 later pickups.
+
+6
+00:00:16,212 --> 00:00:20,080
+The dates on screen are the test window, not
+the forecast horizon.
+
+7
+00:00:20,580 --> 00:00:22,819
+Read the taxi chart from left to right.
+
+8
+00:00:22,819 --> 00:00:25,737
+Each point uses a different amount of trip
+history;
+
+9
+00:00:25,737 --> 00:00:27,357
+the test trips stay fixed.
+
+10
+00:00:27,357 --> 00:00:28,417
+Lower is better.
+
+11
+00:00:28,417 --> 00:00:38,464
+For Tab P F N four, root mean squared error
+was 5.37 minutes at 100,000 rows and 5.13 at
+
+12
+00:00:38,464 --> 00:00:38,993
+2,205,325.
+
+13
+00:00:38,993 --> 00:00:42,401
+Only random subsets and the full history
+belong on this curve.
+
+14
+00:00:42,401 --> 00:00:45,690
+The historical route mean scored 6.38
+minutes.
+
+15
+00:00:46,190 --> 00:00:49,357
+History size and history selection are
+different questions.
+
+16
+00:00:49,357 --> 00:00:55,952
+Using 100,000 trips in each case, the random
+subset scored 5.37 minutes RMSE.
+
+17
+00:00:55,952 --> 00:00:58,960
+The most recent trips scored 6.03.
+
+18
+00:00:58,960 --> 00:01:02,167
+For a rider, average error is only part of
+the story.
+
+19
+00:01:02,167 --> 00:01:08,415
+At the largest measured budget, the average
+absolute miss was 3.24 minutes, and 17.6% of
+
+20
+00:01:08,415 --> 00:01:11,330
+estimates missed by more than five minutes.
+
+21
+00:01:11,830 --> 00:01:13,300
+Now change the task.
+
+22
+00:01:13,300 --> 00:01:18,070
+On Covertype, the prediction is a forest
+cover class rather than a trip duration.
+
+23
+00:01:18,070 --> 00:01:26,040
+On the same held-out examples, accuracy for
+version four went from 96.33% to 98.27%.
+
+24
+00:01:26,040 --> 00:01:31,110
+The corresponding hosted runs took 22.1 and
+53.5 seconds.
+
+25
+00:01:31,110 --> 00:01:35,400
+Those are measured times, not a speedup
+inferred from a change in row count.
+
+26
+00:01:35,900 --> 00:01:42,554
+On the taxi test with 1,000,000 random
+training trips per model, version four
+scored
+
+27
+00:01:42,554 --> 00:01:49,208
+5.19 minutes RMSE in 34.8 seconds, versus
+5.23 minutes in 407.0 seconds for version
+
+28
+00:01:49,208 --> 00:01:50,634
+three point five.
+
+29
+00:01:50,634 --> 00:01:52,903
+Both runs are scored on the same holdout.
+
+30
+00:01:52,903 --> 00:01:54,718
+Error describes the predictions;
+
+31
+00:01:54,718 --> 00:01:57,441
+elapsed time describes these hosted runs.
+
+32
+00:01:57,441 --> 00:01:59,210
+One does not tell us the other.

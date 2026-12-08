@@ -1,4 +1,4 @@
-train_rows,v4_accuracy,v35_accuracy,accuracy_delta_v4_minus_v35,v4_end_to_end_s,v35_end_to_end_s,v4_tokens,v35_tokens
-100000,0.963263,0.961955,0.001308,22.10,68.49,111418,55709
-250000,0.976188,0.975242,0.000947,31.29,139.50,291744,145872
-464809,0.982720,0.981636,0.001084,53.47,353.42,702319,351159
+train_rows,v4_accuracy,v35_accuracy,accuracy_delta_v4_minus_v35,v4_test_errors,v35_test_errors,net_errors_v4_minus_v35,v4_log_loss,v35_log_loss,v4_end_to_end_s,v35_end_to_end_s,v4_tokens,v35_tokens,evidence_status
+100000,0.963263,0.961955,0.001308,4269,4421,-152,0.093500,0.093943,22.10,68.49,111418,55709,legacy: no sample hash
+250000,0.976188,0.975242,0.000947,2767,2877,-110,0.057563,0.058887,31.29,139.50,291744,145872,legacy: no sample hash
+464809,0.982720,0.981636,0.001084,2008,2134,-126,0.041788,0.043302,53.47,353.42,702319,351159,legacy: no sample hash

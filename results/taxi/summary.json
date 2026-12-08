@@ -1,0 +1,281 @@
+{
+  "source": "https://d37ci6vzurychx.cloudfront.net/trip-data/yellow_tripdata_2024-01.parquet",
+  "raw_sha256": "c4d59da7bbc8abaeeeb1727947ee93d9891a71acb42854bd80db1571b2030510",
+  "raw_rows": 2964624,
+  "valid_duration_and_zones": 2898443,
+  "history_pickups_before_completion_filter": 2205923,
+  "history_unfinished_at_cutoff": 598,
+  "train_rows": 2205325,
+  "test_eligible_by_day": {
+    "2024-01-25": 108036,
+    "2024-01-26": 103604,
+    "2024-01-27": 108267,
+    "2024-01-28": 90652,
+    "2024-01-29": 82543,
+    "2024-01-30": 99170,
+    "2024-01-31": 100233
+  },
+  "test_start": "2024-01-25",
+  "test_end": "2024-01-31",
+  "test_rows": 28000,
+  "test_rows_per_day": 4000,
+  "features": [
+    "pickup_zone",
+    "dropoff_zone",
+    "pickup_time_sin",
+    "pickup_time_cos",
+    "pickup_weekday"
+  ],
+  "categorical_feature_indices": [
+    0,
+    1,
+    4
+  ],
+  "random_state": 42,
+  "n_estimators": 2,
+  "test_row_ids_sha256": "4826d4b3b26c0e94d5ec81b38ef3e70ee525905e0885927643790aa781032ad9",
+  "train_row_ids_sha256": {
+    "route_mean": "bde734c54cd2e1aeb2e0368aee2ce16dd35e27bc7bcc44ff5e3fb07523ba3568",
+    "v4_100k": "89df645016fed6f7de6c8ab18bf4eaa98486742d2fe2ea22ee2efc5058e378fa",
+    "v4_1m": "9ef9c061e836b4cf1133ec703eaa8c29a84888c43d68a7801ff96b4c74e1668a",
+    "v4_full": "bde734c54cd2e1aeb2e0368aee2ce16dd35e27bc7bcc44ff5e3fb07523ba3568",
+    "v35_1m": "9ef9c061e836b4cf1133ec703eaa8c29a84888c43d68a7801ff96b4c74e1668a",
+    "v4_recent100k": "764797ba55880d407562ccfb12bf6c53bf8deaafe7c40cf7673cb8ea01fc887b"
+  },
+  "train_rows_by_run": {
+    "route_mean": 2205325,
+    "v4_100k": 100000,
+    "v4_1m": 1000000,
+    "v4_full": 2205325,
+    "v35_1m": 1000000,
+    "v4_recent100k": 100000
+  },
+  "hash_encoding": "zero-based original Parquet row positions; ordered little-endian int64",
+  "target": "elapsed minutes; evaluated only on recorded 1\u2013120 minute trips with IDs 1\u2013263",
+  "baseline": "mean elapsed time on full pre-cutoff history by directed zone pair; global training mean for unseen routes",
+  "hardware": {
+    "local": "macOS-27.2.1-arm64-arm-64bit",
+    "remote": "Prior Labs hosted API; accelerator type/count not exposed",
+    "python": "3.12.13",
+    "client": "0.11.4",
+    "packages": {
+      "numpy": "2.5.5",
+      "pandas": "2.3.3",
+      "pyarrow": "25.0.1"
+    }
+  },
+  "runs": [
+    {
+      "id": "route_mean",
+      "model": "route_mean",
+      "sampling": "full",
+      "train_rows": 2205325,
+      "train_row_ids_sha256": "bde734c54cd2e1aeb2e0368aee2ce16dd35e27bc7bcc44ff5e3fb07523ba3568",
+      "test_row_ids_sha256": "4826d4b3b26c0e94d5ec81b38ef3e70ee525905e0885927643790aa781032ad9",
+      "raw_sha256": "c4d59da7bbc8abaeeeb1727947ee93d9891a71acb42854bd80db1571b2030510",
+      "features": [
+        "pickup_zone",
+        "dropoff_zone",
+        "pickup_time_sin",
+        "pickup_time_cos",
+        "pickup_weekday"
+      ],
+      "categorical_feature_indices": [
+        0,
+        1,
+        4
+      ],
+      "n_estimators": null,
+      "random_state": 42,
+      "client": "0.11.4",
+      "seconds": null,
+      "tokens": 0,
+      "fit_seconds": null,
+      "predict_seconds": null,
+      "estimate_tokens": 0,
+      "rmse": 6.3796114376509125,
+      "mae": 3.989362274985242,
+      "gt5_rate": 0.24610714285714286
+    },
+    {
+      "id": "v4_100k",
+      "model": "v4",
+      "sampling": "random",
+      "train_rows": 100000,
+      "train_row_ids_sha256": "89df645016fed6f7de6c8ab18bf4eaa98486742d2fe2ea22ee2efc5058e378fa",
+      "test_row_ids_sha256": "4826d4b3b26c0e94d5ec81b38ef3e70ee525905e0885927643790aa781032ad9",
+      "raw_sha256": "c4d59da7bbc8abaeeeb1727947ee93d9891a71acb42854bd80db1571b2030510",
+      "features": [
+        "pickup_zone",
+        "dropoff_zone",
+        "pickup_time_sin",
+        "pickup_time_cos",
+        "pickup_weekday"
+      ],
+      "categorical_feature_indices": [
+        0,
+        1,
+        4
+      ],
+      "n_estimators": 2,
+      "random_state": 42,
+      "client": "0.11.4",
+      "model_path": "v4_default",
+      "seconds": 13.18904275004752,
+      "fit_seconds": 6.018082250026055,
+      "predict_seconds": 7.170960500021465,
+      "estimate_tokens": 19049,
+      "usage_before": 1698545,
+      "usage_after": 1717594,
+      "tokens": 19049,
+      "finished_at_utc": "2026-12-08T16:54:20.884987+00:00",
+      "rmse": 5.374622275287956,
+      "mae": 3.352972485323572,
+      "gt5_rate": 0.18310714285714286
+    },
+    {
+      "id": "v4_1m",
+      "model": "v4",
+      "sampling": "random",
+      "train_rows": 1000000,
+      "train_row_ids_sha256": "9ef9c061e836b4cf1133ec703eaa8c29a84888c43d68a7801ff96b4c74e1668a",
+      "test_row_ids_sha256": "4826d4b3b26c0e94d5ec81b38ef3e70ee525905e0885927643790aa781032ad9",
+      "raw_sha256": "c4d59da7bbc8abaeeeb1727947ee93d9891a71acb42854bd80db1571b2030510",
+      "features": [
+        "pickup_zone",
+        "dropoff_zone",
+        "pickup_time_sin",
+        "pickup_time_cos",
+        "pickup_weekday"
+      ],
+      "categorical_feature_indices": [
+        0,
+        1,
+        4
+      ],
+      "n_estimators": 2,
+      "random_state": 42,
+      "client": "0.11.4",
+      "model_path": "v4_default",
+      "seconds": 34.80740508297458,
+      "fit_seconds": 5.393231124966405,
+      "predict_seconds": 29.414173958008178,
+      "estimate_tokens": 1033224,
+      "usage_before": 1717594,
+      "usage_after": 2750818,
+      "tokens": 1033224,
+      "finished_at_utc": "2026-12-08T16:54:57.335017+00:00",
+      "rmse": 5.19080609884266,
+      "mae": 3.2595244691640786,
+      "gt5_rate": 0.17614285714285716
+    },
+    {
+      "id": "v4_full",
+      "model": "v4",
+      "sampling": "full",
+      "train_rows": 2205325,
+      "train_row_ids_sha256": "bde734c54cd2e1aeb2e0368aee2ce16dd35e27bc7bcc44ff5e3fb07523ba3568",
+      "test_row_ids_sha256": "4826d4b3b26c0e94d5ec81b38ef3e70ee525905e0885927643790aa781032ad9",
+      "raw_sha256": "c4d59da7bbc8abaeeeb1727947ee93d9891a71acb42854bd80db1571b2030510",
+      "features": [
+        "pickup_zone",
+        "dropoff_zone",
+        "pickup_time_sin",
+        "pickup_time_cos",
+        "pickup_weekday"
+      ],
+      "categorical_feature_indices": [
+        0,
+        1,
+        4
+      ],
+      "n_estimators": 2,
+      "random_state": 42,
+      "client": "0.11.4",
+      "model_path": "v4_default",
+      "seconds": 71.3202948749531,
+      "fit_seconds": 6.339212416904047,
+      "predict_seconds": 64.98108245804906,
+      "estimate_tokens": 1033224,
+      "usage_before": 2750818,
+      "usage_after": 3784042,
+      "tokens": 1033224,
+      "finished_at_utc": "2026-12-08T16:56:09.841688+00:00",
+      "rmse": 5.126779100589781,
+      "mae": 3.2423560189822145,
+      "gt5_rate": 0.17560714285714285
+    },
+    {
+      "id": "v35_1m",
+      "model": "v3.5",
+      "sampling": "random",
+      "train_rows": 1000000,
+      "train_row_ids_sha256": "9ef9c061e836b4cf1133ec703eaa8c29a84888c43d68a7801ff96b4c74e1668a",
+      "test_row_ids_sha256": "4826d4b3b26c0e94d5ec81b38ef3e70ee525905e0885927643790aa781032ad9",
+      "raw_sha256": "c4d59da7bbc8abaeeeb1727947ee93d9891a71acb42854bd80db1571b2030510",
+      "features": [
+        "pickup_zone",
+        "dropoff_zone",
+        "pickup_time_sin",
+        "pickup_time_cos",
+        "pickup_weekday"
+      ],
+      "categorical_feature_indices": [
+        0,
+        1,
+        4
+      ],
+      "n_estimators": 2,
+      "random_state": 42,
+      "client": "0.11.4",
+      "model_path": "v3.5_default",
+      "seconds": 406.9793630830245,
+      "fit_seconds": 1.348904583021067,
+      "predict_seconds": 405.63045850000344,
+      "estimate_tokens": 516612,
+      "usage_before": 3784042,
+      "usage_after": 4300654,
+      "tokens": 516612,
+      "finished_at_utc": "2026-12-08T17:02:58.030158+00:00",
+      "rmse": 5.234138096666975,
+      "mae": 3.280038383823126,
+      "gt5_rate": 0.17971428571428572
+    },
+    {
+      "id": "v4_recent100k",
+      "model": "v4",
+      "sampling": "recent",
+      "train_rows": 100000,
+      "train_row_ids_sha256": "764797ba55880d407562ccfb12bf6c53bf8deaafe7c40cf7673cb8ea01fc887b",
+      "test_row_ids_sha256": "4826d4b3b26c0e94d5ec81b38ef3e70ee525905e0885927643790aa781032ad9",
+      "raw_sha256": "c4d59da7bbc8abaeeeb1727947ee93d9891a71acb42854bd80db1571b2030510",
+      "features": [
+        "pickup_zone",
+        "dropoff_zone",
+        "pickup_time_sin",
+        "pickup_time_cos",
+        "pickup_weekday"
+      ],
+      "categorical_feature_indices": [
+        0,
+        1,
+        4
+      ],
+      "n_estimators": 2,
+      "random_state": 42,
+      "client": "0.11.4",
+      "model_path": "v4_default",
+      "seconds": 14.061411458998919,
+      "fit_seconds": 5.66546000004746,
+      "predict_seconds": 8.395951458951458,
+      "estimate_tokens": 19049,
+      "usage_before": 4300654,
+      "usage_after": 4319703,
+      "tokens": 19049,
+      "finished_at_utc": "2026-12-08T17:03:13.344841+00:00",
+      "rmse": 6.0316605457117,
+      "mae": 3.9677050505991045,
+      "gt5_rate": 0.2571428571428571
+    }
+  ]
+}

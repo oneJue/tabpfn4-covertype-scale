@@ -8,3 +8,9 @@ media/voice_*.aiff
 media/segment_*.mp4
 media/slide_*.png
 media/concat.txt
+.env
+.env.*
+!.env.example
+/reruns/
+*.parquet
+.DS_Store

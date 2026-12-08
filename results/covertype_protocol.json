@@ -1,0 +1,123 @@
+{
+  "protocol_version": "covertype-scale-v2",
+  "dataset": "UCI Covertype",
+  "dataset_rows": 581012,
+  "features": 54,
+  "classes": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "dataset_sha256": "fcac7137ce92cacb3b27614df17e975cba8e70facab820bac96dea54b57ca217",
+  "split_rule": "sklearn train_test_split(test_size=0.20, random_state=42, stratify=y)",
+  "sample_rule": "sklearn train_test_split(train_size=requested_rows, random_state=42, stratify=y[train_idx]); sorted indices",
+  "seed": 42,
+  "test_fraction": 0.2,
+  "train_rows": 464809,
+  "test_rows": 116203,
+  "class_counts_total": {
+    "1": 211840,
+    "2": 283301,
+    "3": 35754,
+    "4": 2747,
+    "5": 9493,
+    "6": 17367,
+    "7": 20510
+  },
+  "class_counts_train": {
+    "1": 169472,
+    "2": 226640,
+    "3": 28603,
+    "4": 2198,
+    "5": 7594,
+    "6": 13894,
+    "7": 16408
+  },
+  "class_counts_test": {
+    "1": 42368,
+    "2": 56661,
+    "3": 7151,
+    "4": 549,
+    "5": 1899,
+    "6": 3473,
+    "7": 4102
+  },
+  "train_indices_sha256": "cc79ef29852e2c64c0a6c392573cd83f313372a566fc1693c56957ad8a753037",
+  "test_indices_sha256": "34d4aaf24da38d1773a3acc9e18b0fec81ca8ba333db31ed619689a1008a8fe7",
+  "train_members_sha256": "bc92ba7df4db154fdc45621fd893bf2c74dcd803230b4802cf0ebb0c2bbc8acb",
+  "test_members_sha256": "643e3cd58a3c420f4b8ee97297a72e90d97b05107dc3f28e01d6ffd03edfc86b",
+  "split_sha256": "2f0f70719f99ced5fc7ec9469f77254fd5c614734e34d40cf29ce8d1169e6a4e",
+  "scikit_learn_version": "1.9.0",
+  "samples": [
+    {
+      "requested_rows": 100000,
+      "actual_rows": 100000,
+      "sample_sha256": "171a8d50790b245f56956cf8b8e8b623037f9fb3bcb3a967ea75aa2734aec7c0",
+      "class_counts": {
+        "1": 36460,
+        "2": 48760,
+        "3": 6154,
+        "4": 473,
+        "5": 1634,
+        "6": 2989,
+        "7": 3530
+      },
+      "is_full_train_split": false,
+      "subset_of_full_train": true
+    },
+    {
+      "requested_rows": 250000,
+      "actual_rows": 250000,
+      "sample_sha256": "794794aba7d00ff5c88ddada69720d14fc5a51f7e6a0960394223b212c632e03",
+      "class_counts": {
+        "1": 91151,
+        "2": 121900,
+        "3": 15384,
+        "4": 1182,
+        "5": 4085,
+        "6": 7473,
+        "7": 8825
+      },
+      "is_full_train_split": false,
+      "subset_of_full_train": true
+    },
+    {
+      "requested_rows": 464809,
+      "actual_rows": 464809,
+      "sample_sha256": "50b334a04a8e1a14a9e07e61cb96ca870e18ad6de7fcd71fba9ba7d9f5978bf1",
+      "class_counts": {
+        "1": 169472,
+        "2": 226640,
+        "3": 28603,
+        "4": 2198,
+        "5": 7594,
+        "6": 13894,
+        "7": 16408
+      },
+      "is_full_train_split": true,
+      "subset_of_full_train": true
+    }
+  ],
+  "sample_relations": [
+    {
+      "smaller_rows": 100000,
+      "larger_rows": 250000,
+      "intersection_rows": 100000,
+      "smaller_only_rows": 0,
+      "larger_only_rows": 150000,
+      "is_nested": true
+    },
+    {
+      "smaller_rows": 250000,
+      "larger_rows": 464809,
+      "intersection_rows": 250000,
+      "smaller_only_rows": 0,
+      "larger_only_rows": 214809,
+      "is_nested": true
+    }
+  ]
+}
