@@ -1,0 +1,10 @@
+.venv/
+.data/
+.env.local
+results/*.npy
+__pycache__/
+*.pyc
+media/voice_*.aiff
+media/segment_*.mp4
+media/slide_*.png
+media/concat.txt

@@ -1,0 +1,28 @@
+{
+  "dataset": "UCI Covertype",
+  "dataset_rows": 581012,
+  "features": 54,
+  "classes": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "test_fraction": 0.2,
+  "seed": 42,
+  "full_train_rows": 464809,
+  "test_rows": 116203,
+  "hardware": {
+    "platform": "macOS-27.2.1-arm64-arm-64bit",
+    "machine": "arm64",
+    "processor": "arm",
+    "python": "3.12.13",
+    "numpy": "2.5.5",
+    "scikit_learn": "1.9.0",
+    "tabpfn_client": "0.11.4",
+    "hardware_note": "Remote TabPFN-4 hosted API; local machine only prepares data and scores predictions."
+  }
+}

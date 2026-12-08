@@ -1,0 +1,74 @@
+[
+  {
+    "run_id": "v3.5_default-100000-4est-seed42",
+    "model_path": "v3.5_default",
+    "api_model_version": "v3.5",
+    "n_estimators": 4,
+    "train_rows_requested": 100000,
+    "train_rows_actual": 100000,
+    "test_rows": 116203,
+    "train_fraction_of_full_train": 0.21514213365059626,
+    "estimate_tokens": 55709,
+    "usage_before": 1145805,
+    "usage_after": 1201514,
+    "usage_delta": 55709,
+    "fit_seconds": 1.4374952500220388,
+    "predict_seconds": 67.0522170829936,
+    "total_seconds": 68.48971362499287,
+    "metrics": {
+      "accuracy": 0.9619545106408612,
+      "balanced_accuracy": 0.9326749255999799,
+      "macro_f1": 0.9328354508566848,
+      "log_loss": 0.09394274391504764
+    },
+    "finished_at_utc": "2026-12-08T05:45:43.364952+00:00"
+  },
+  {
+    "run_id": "v3.5_default-250000-4est-seed42",
+    "model_path": "v3.5_default",
+    "api_model_version": "v3.5",
+    "n_estimators": 4,
+    "train_rows_requested": 250000,
+    "train_rows_actual": 250000,
+    "test_rows": 116203,
+    "train_fraction_of_full_train": 0.5378553341264907,
+    "estimate_tokens": 145872,
+    "usage_before": 1201514,
+    "usage_after": 1347386,
+    "usage_delta": 145872,
+    "fit_seconds": 2.2264445000328124,
+    "predict_seconds": 137.27478170901304,
+    "total_seconds": 139.50123183301184,
+    "metrics": {
+      "accuracy": 0.9752416030567197,
+      "balanced_accuracy": 0.9524370811485522,
+      "macro_f1": 0.9534187499783714,
+      "log_loss": 0.058886984467383156
+    },
+    "finished_at_utc": "2026-12-08T05:48:04.206931+00:00"
+  },
+  {
+    "run_id": "v3.5_default-464809-4est-seed42",
+    "model_path": "v3.5_default",
+    "api_model_version": "v3.5",
+    "n_estimators": 4,
+    "train_rows_requested": 464809,
+    "train_rows_actual": 464809,
+    "test_rows": 116203,
+    "train_fraction_of_full_train": 1.0,
+    "estimate_tokens": 351159,
+    "usage_before": 1347386,
+    "usage_after": 1698545,
+    "usage_delta": 351159,
+    "fit_seconds": 2.3695401669829153,
+    "predict_seconds": 351.0539705000119,
+    "total_seconds": 353.4235111249727,
+    "metrics": {
+      "accuracy": 0.9816355860003614,
+      "balanced_accuracy": 0.9675350984931795,
+      "macro_f1": 0.9666875225156415,
+      "log_loss": 0.04330154478721825
+    },
+    "finished_at_utc": "2026-12-08T05:53:58.906239+00:00"
+  }
+]

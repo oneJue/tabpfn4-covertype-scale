@@ -1,0 +1,2 @@
+- 100,000 → 250,000: +1.29 accuracy points for 150,000 extra rows.
+- 250,000 → 464,809: +0.65 accuracy points for 214,809 extra rows.
