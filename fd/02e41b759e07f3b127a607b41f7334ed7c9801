@@ -1,0 +1,128 @@
+results/model_comparison.md
+  s_cc5f856363da85::t_937cebffd7aebd 1-7
+results/results_table.md
+  s_cc5f856363da85::t_4dc1374e6979dd 3-5
+  s_cc5f856363da85::t_937cebffd7aebd 1-2,6-7
+make_report.py
+  s_cc5f856363da85::t_f52ef47d183139 213-219,225,232-240,242-245,352-353,465
+  s_cc5f856363da85::t_4dc1374e6979dd 342
+  s_cc5f856363da85::t_552ffe68a9d535 184-202
+  s_cc5f856363da85::t_ca02b1cedcef57 83,470
+  s_cc5f856363da85::t_1a99eac2c66330 8,41,82,84,162,203-211,220-224,241,246-256,286-292
+  s_cc5f856363da85::t_14f0ee9b4e59eb 2,14-15,29-40,42-81,85-161,163-183,212,226-231,257-285,293-295,300-311,320-321,326,341,359,366-371,376,379-389,398,410-411,462,466-469
+  s_cc5f856363da85::t_5b5d9011bc2e68 332,343,347,357,463-464,471,479,482-483,486-487,491
+results/protocol_audit.md
+  s_cc5f856363da85::t_552ffe68a9d535 56-61
+  s_cc5f856363da85::t_6f2c39a2403956 49,51,53,64,69-74
+  s_cc5f856363da85::t_937cebffd7aebd 1-48,50,52,54-55,62-63,75-81
+  s_cc5f856363da85::t_4dc1374e6979dd 65-68
+  s_cc5f856363da85::t_940fce85ee39a1 82-83
+results/summary.csv
+  s_cc5f856363da85::t_937cebffd7aebd 1-4
+run_experiment.py
+  s_cc5f856363da85::t_f31e92674b4a4d 4-8,14,21,40-51,54-56,58-59,61-89,100-103,107-110,127,131-134,144-255,259-262,266-269,319-322,347,376-380,402-403,406-409,453-469,471-477,516-518,534-544,561,575-578,588,641-643
+  s_cc5f856363da85::t_d8a48d9eeb3894 272-306,351,375
+  s_cc5f856363da85::t_f690fa6cd63a85 413-438,478-515,545-560,563-574
+  s_cc5f856363da85::t_465bee50469d2b 525,562,590-597
+  s_cc5f856363da85::t_ec43623c31d6f5 524,526-527,579-587,589,598-599,601-610,621,623-631,644-647
+  s_cc5f856363da85::t_b18e23ace456fe 270-271,439,519-523,600,635-640,657-660,663,665
+build_video.py
+  s_cc5f856363da85::t_9d77c9114914f5 286
+  s_cc5f856363da85::t_3d71d6c138ea3f 2-11,15-16,19-21,24-27,30-36,39-67,71-111,113-224,234-254,258-285,288-330
+  s_cc5f856363da85::t_6c5d2a5f5190bf 225
+  s_cc5f856363da85::t_c1b695fad4b51c 331-390
+make_comparison.py
+  s_cc5f856363da85::t_6f2c39a2403956 144,175,177,182
+  s_cc5f856363da85::t_f9ad53e766e3cc 2,13-14,22-23,28,31-33,37-44,51-55,60,67-69,76-80,85,90-91,96,99-101,103-111,145-153,157,162,165,170-174,176,178-181,183
+  s_cc5f856363da85::t_eedee95cebfe54 112-113,125-126,130,136,139,186
+results/marginal_gains.md
+  s_cc5f856363da85::t_4dc1374e6979dd 1-2
+results/model_comparison.csv
+  s_cc5f856363da85::t_937cebffd7aebd 1-4
+make_video.py
+  s_cc5f856363da85::t_dcd15de1b6b0e2 486,499-500,506
+  s_cc5f856363da85::t_6bdc18c76978a2 2-15,19,21-23,26-33,36-302,304-340,342,344-367,371-376,387-388,391-400,402-405,407-408,410-441,443-482,484-485,487-498,501-505,507-576,590,607,611,635,657,671
+  s_cc5f856363da85::t_c346c79d96ebea 368,370,377-386,389-390
+  s_cc5f856363da85::t_c00c7c77e0ae57 343,401,406,409,442,483
+  s_cc5f856363da85::t_6fb70ef183d683 303
+  s_cc5f856363da85::t_65c29108555130 577-589,591-606,608-610,612-634,636-656,658-670,672-676
+.gitignore
+  s_cc5f856363da85::t_ccc891ee2d7955 11-16
+DATA.md
+  s_cc5f856363da85::t_18597aae7793b6 1,3,5,7-26
+README.md
+  s_cc5f856363da85::t_80619cf21caa27 1,5,7,9,11,13,15-22,24,26,28,30,32,34-38,40,44-45,47-49,52,54,56
+media/narration.json
+  s_cc5f856363da85::t_4de1cddb9d8875 2-6
+requirements-video.txt
+  s_cc5f856363da85::t_a26addd3acae5f 1-3
+requirements.lock
+  s_cc5f856363da85::t_d89629d8d66cda 1-56
+requirements.txt
+  s_cc5f856363da85::t_c77a0b2b67ea56 1-8
+results/account_usage.txt
+  s_cc5f856363da85::t_fb5745203087a3 1-2
+results/covertype_protocol.json
+  s_cc5f856363da85::t_27be6abb302117 1-123
+results/taxi/slices_models.csv
+  s_cc5f856363da85::t_2b3c76a94b89ef 1-73
+results/taxi/slices_notes.md
+  s_cc5f856363da85::t_1db59d40296085 1-9
+results/taxi/slices_pairs.csv
+  s_cc5f856363da85::t_cae6ffe281f85b 1-85
+results/taxi/summary.json
+  s_cc5f856363da85::t_df135d639cd5b3 1-281
+run_all.sh
+  s_cc5f856363da85::t_b96d07bd40a361 4-12,14-74
+submission.md
+  s_cc5f856363da85::t_4c75c9891fa4f3 1,3,5-9,13-14
+tabpfn4_covertype_story.srt
+  s_cc5f856363da85::t_62131ef5455141 1-146
+taxi.py
+  s_cc5f856363da85::t_85c11c35059161 1-402
+taxi_slices.py
+  s_cc5f856363da85::t_02278815b30e61 1-126
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fd02e41b759e07f3b127a607b41f7334ed7c9801",
+  "prompts": {},
+  "sessions": {
+    "s_cc5f856363da85": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25471-cb62-7631-95f2-808089ba7d65",
+        "model": "DeepSeek-V4.1-Flash-1017"
+      },
+      "human_author": "oneJue <oneJue@users.noreply.github.com>"
+    }
+  },
+  "trace_turns": {
+    "t_14f0ee9b4e59eb": 1,
+    "t_1a99eac2c66330": 1,
+    "t_2280615d84faa0": 1,
+    "t_3d71d6c138ea3f": 1,
+    "t_465bee50469d2b": 1,
+    "t_4dc1374e6979dd": 1,
+    "t_5417cbaa49add2": 1,
+    "t_552ffe68a9d535": 1,
+    "t_6bdc18c76978a2": 1,
+    "t_6c5d2a5f5190bf": 1,
+    "t_6f2c39a2403956": 1,
+    "t_6fb70ef183d683": 1,
+    "t_937cebffd7aebd": 1,
+    "t_9d77c9114914f5": 1,
+    "t_b9d882d1bcac3d": 1,
+    "t_c00c7c77e0ae57": 1,
+    "t_c346c79d96ebea": 1,
+    "t_ca02b1cedcef57": 1,
+    "t_d8a48d9eeb3894": 1,
+    "t_dcd15de1b6b0e2": 1,
+    "t_ec43623c31d6f5": 1,
+    "t_f31e92674b4a4d": 1,
+    "t_f52ef47d183139": 1,
+    "t_f690fa6cd63a85": 1,
+    "t_f9ad53e766e3cc": 1
+  }
+}
