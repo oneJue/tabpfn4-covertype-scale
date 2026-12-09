@@ -1,0 +1,22 @@
+README.md
+  s_cc5f856363da85::t_ebbb7985ed71ce 3,5,7,9,11,13,15,17,19,21,23-30,32,34,36,38,40,42,50-51,53,55,57-64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f3855315748c9c9015c931581f1fa01986545589",
+  "prompts": {},
+  "sessions": {
+    "s_cc5f856363da85": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25471-cb62-7631-95f2-808089ba7d65",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "oneJue <oneJue@users.noreply.github.com>"
+    }
+  },
+  "trace_turns": {
+    "t_ebbb7985ed71ce": 25
+  }
+}
