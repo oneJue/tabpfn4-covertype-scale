@@ -13,7 +13,7 @@ import matplotlib
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from make_video import RESULTS, cover_series, load_story
+from records import TAXI_RESULTS, cover_series, load_story
 
 W, H, SCALE = 1280, 720, 1.5
 SIZE = (1920, 1080)
@@ -128,7 +128,7 @@ def load_film():
     if (mid.train_hash, mid.test_hash) != (old.train_hash, old.test_hash):
         raise ValueError("Matched taxi pair has different row identities")
     a, _, b = cover_series(story, "v4")
-    with (RESULTS / "taxi/slices_pairs.csv").open() as f:
+    with (TAXI_RESULTS / "slices_pairs.csv").open() as f:
         pairs = {
             (r["slice"], r["label"]): r
             for r in csv.DictReader(f)
@@ -160,7 +160,7 @@ def load_film():
         errors2=round(b.test_rows * (1 - b.accuracy)),
     )
     v["net_forest"] = v["errors1"] - v["errors2"]
-    templates = json.loads((Path(__file__).parent / "media/narration.json").read_text())
+    templates = json.loads((Path(__file__).parent / "narration.json").read_text())
     return Film(v, [[line.format(**v) for line in scene] for scene in templates])
 
 
@@ -294,7 +294,6 @@ def beat(starts, i, t, d=0.9):
 def opening(f, t, st, dur):
     g = Page("#fcdfaa", "#df9980")
     city(g, t)
-    v = f.v
     g.tab(1, "NEW YORK CITY    /    JANUARY 2024")
     g.text(65, 98, "How long", 105, "roman")
     g.text(64, 196, "to get there?", 111, "italic")

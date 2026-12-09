@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Encode the Day 1 motion film, narration, sound design, subtitles, and QA.
 
-The visual side is owned by ``motion_film.py`` and follows this contract::
+The visual side is owned by ``scenes.py`` and follows this contract::
 
-    from motion_film import load_film, render_frame
+    from scenes import load_film, render_frame
     film = load_film()                 # film.script is list[list[str]]
     frame = render_frame(
         film,
@@ -19,10 +19,10 @@ replacement of the requested outputs.
 
 Examples::
 
-    .venv/bin/python outputs/day1-tabpfn4-scale/build_video.py \
+    .venv/bin/python media/build_film.py \
         --output /tmp/day1.mp4 --timing-json /tmp/day1.timing.json
 
-    .venv/bin/python outputs/day1-tabpfn4-scale/build_video.py \
+    .venv/bin/python media/build_film.py \
         --audio-dir path/to/recorded --no-sfx --timing-json /tmp/day1.timing.json
 
 The default build reads ``media/voiceover/01.flac`` through ``07.flac`` and
@@ -65,7 +65,7 @@ HEAD_SECONDS = 0.25
 TAIL_SECONDS = 0.50
 DEFAULT_MIN_SECONDS = 70.0
 DEFAULT_MAX_SECONDS = 125.0
-DEFAULT_VOICEOVER_DIR = ROOT / "media" / "voiceover"
+DEFAULT_VOICEOVER_DIR = ROOT / "voiceover"
 ALIGNMENT_FILENAME = "alignment.json"
 
 FFMPEG: str | None = None
@@ -253,7 +253,7 @@ def sequence(t: float) -> Image.Image:
     """Render the global film frame at time ``t`` (seconds).
 
     The function is intentionally minimal: chapter lookup, frame-local time,
-    and delegation to ``motion_film.render_frame``. Visual transitions at the
+    and delegation to ``scenes.render_frame``. Visual transitions at the
     end of a chapter are implemented by the film module, not here.
     """
     if _ACTIVE_FILM is None or _ACTIVE_TIMELINE is None or _RENDER_FRAME is None:
@@ -1074,7 +1074,7 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--output",
         type=Path,
-        default=ROOT / "tabpfn4_covertype_story.mp4",
+        default=ROOT / "day1.mp4",
         help="final MP4 path (SRT is written beside it)",
     )
     parser.add_argument(
@@ -1118,11 +1118,11 @@ def main(argv: Sequence[str] | None = None) -> None:
         raise SystemExit("--min-seconds must not exceed --max-seconds")
 
     try:
-        from motion_film import load_film, render_frame
+        from scenes import load_film, render_frame
     except ImportError as exc:
         raise SystemExit(
-            "cannot import motion_film.load_film/render_frame; "
-            f"run from the project containing motion_film.py ({exc})"
+            "cannot import scenes.load_film/render_frame; "
+            f"run from the project containing scenes.py ({exc})"
         ) from exc
 
     film = load_film()

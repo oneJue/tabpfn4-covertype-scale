@@ -1,12 +1,14 @@
 # Day 1 submission · Go Big with TabPFN-4
 
+**Track:** Get the most out of it
+
 ## Title
 
-When does a taxi ETA need two million trips?
+Scaling TabPFN-4: taxi ETAs and forest cover
 
 ## Short description
 
-We tested TabPFN-4 on 28,000 NYC taxi rides from a later week. Using 2.21M past trips instead of 100k cut average absolute error by just 6.6 seconds overall, but by 2.08 minutes on rarely seen routes. On the same 1M training trips, v4 finished the batch in 34.8 seconds versus 407.0 for v3.5, at twice the token cost. On UCI Covertype, accuracy rose from 96.33% to 98.27% as training grew from 100k to all 464,809 plots.
+We tested how training-set size changes two predictions. On 28,000 NYC taxi rides from a later week, 2.21M training trips instead of 100k reduced mean absolute ETA error by 2.08 minutes on rarely seen routes but only 2.7 seconds on common routes. On 116,203 held-out UCI Covertype plots, growing the training set from 100k to 464,809 raised seven-class accuracy from 96.33% to 98.27%. Full-data balanced accuracy still favored v3.5. Both case reports reproduce offline from the published records.
 
 ## Links
 

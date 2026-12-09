@@ -1,7 +1,6 @@
-#!/usr/bin/env python3
-"""TabPFN-4 scale experiment on the UCI Covertype dataset.
+"""Run the TabPFN-4 scale experiment on the UCI Covertype dataset.
 
-The split and the per-size subsamples are reconstruction-stable: a single
+The split and the per-size subsamples are reconstruction-stable: one
 stratified holdout is created first, and each size is sampled from the full
 training split with the published seed and stratification rule. Existing
 results are resumed only when their recorded protocol fingerprint proves that
@@ -11,7 +10,6 @@ they came from this exact dataset, split, sample, model, and client stack.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import platform
@@ -33,22 +31,28 @@ from sklearn.metrics import (
 )
 from sklearn.model_selection import train_test_split
 
-ROOT = Path(__file__).resolve().parent
-RESULTS = ROOT / "results"
-SEED = 42
-TEST_FRACTION = 0.20
-PROTOCOL_VERSION = "covertype-scale-v2"
-SPLIT_RULE = "sklearn train_test_split(test_size=0.20, random_state=42, stratify=y)"
-SAMPLE_RULE = (
-    "sklearn train_test_split(train_size=requested_rows, random_state=42, "
-    "stratify=y[train_idx]); sorted indices"
+from .evidence import (
+    DEFAULT_RESULTS_DIR,
+    PROTOCOL_VERSION,
+    SAMPLE_RULE,
+    SEED,
+    SPLIT_RULE,
+    TEST_FRACTION,
+    class_counts,
+    dataset_sha256,
+    protocol_fingerprint,
+    sample_sha256,
+    sha256_arrays,
+    split_sha256,
 )
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def default_data_dir() -> Path:
-    """Return the local cache directory without consulting credential files."""
+    """Return the repository-local cache without consulting credential files."""
     configured = os.environ.get("COVERTYPE_DATA_DIR")
-    return Path(configured).expanduser().resolve() if configured else ROOT / ".data"
+    return Path(configured).expanduser().resolve() if configured else REPO_ROOT / ".data"
 
 
 def require_tabpfn_token() -> None:
@@ -56,37 +60,8 @@ def require_tabpfn_token() -> None:
     if not os.environ.get("TABPFN_TOKEN"):
         raise SystemExit(
             "TABPFN_TOKEN is not set. Export it in the process environment; "
-            "run_experiment.py does not read .env files."
+            "python -m cases.covertype.experiment does not read .env files."
         )
-
-
-def sha256_arrays(parts: list[tuple[str, np.ndarray, str]]) -> str:
-    """Hash labelled arrays with explicit dtypes and shapes, portable across hosts."""
-    digest = hashlib.sha256()
-    for label, array, dtype in parts:
-        payload = np.ascontiguousarray(np.asarray(array).astype(dtype, copy=False))
-        digest.update(label.encode("ascii"))
-        digest.update(b"\0")
-        digest.update(np.asarray(payload.shape, dtype="<i8").tobytes())
-        digest.update(payload.tobytes())
-    return digest.hexdigest()
-
-
-def dataset_sha256(X: np.ndarray, y: np.ndarray) -> str:
-    return sha256_arrays([("X", X, "<f4"), ("y", y, "<i1")])
-
-
-def split_sha256(train_idx: np.ndarray, test_idx: np.ndarray) -> str:
-    return sha256_arrays([("train_idx", train_idx, "<i8"), ("test_idx", test_idx, "<i8")])
-
-
-def sample_sha256(run_idx: np.ndarray) -> str:
-    return sha256_arrays([("sample_idx", run_idx, "<i8")])
-
-
-def class_counts(target: np.ndarray) -> dict[str, int]:
-    values, counts = np.unique(target, return_counts=True)
-    return {str(int(value)): int(count) for value, count in zip(values, counts)}
 
 
 def api_usage_tokens() -> int | None:
@@ -97,7 +72,9 @@ def api_usage_tokens() -> int | None:
     return int(match.group(1)) if match else None
 
 
-def load_covertype(data_dir: Path | None = None, *, download: bool = False) -> tuple[np.ndarray, np.ndarray]:
+def load_covertype(
+    data_dir: Path | None = None, *, download: bool = False
+) -> tuple[np.ndarray, np.ndarray]:
     data_path = (data_dir or default_data_dir()).expanduser().resolve()
     data_path.mkdir(parents=True, exist_ok=True)
     bundle = fetch_covtype(data_home=str(data_path), download_if_missing=download)
@@ -105,7 +82,7 @@ def load_covertype(data_dir: Path | None = None, *, download: bool = False) -> t
 
 
 def make_split(
-    data_dir: Path | None = None, *, download: bool = False,
+    data_dir: Path | None = None, *, download: bool = False
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     X, y = load_covertype(data_dir, download=download)
     indices = np.arange(len(y))
@@ -221,36 +198,6 @@ def audit_protocol(
         "samples": [sample_items[size] for size in ordered_sizes],
         "sample_relations": relations,
     }
-
-
-def protocol_fingerprint(
-    *,
-    dataset_hash: str,
-    split_hash: str,
-    sample_hash: str,
-    requested_rows: int,
-    actual_rows: int,
-    model_path: str,
-    api_model_version: str,
-    n_estimators: int,
-    seed: int,
-) -> str:
-    payload = {
-        "protocol_version": PROTOCOL_VERSION,
-        "dataset_sha256": dataset_hash,
-        "split_sha256": split_hash,
-        "sample_sha256": sample_hash,
-        "requested_rows": requested_rows,
-        "actual_rows": actual_rows,
-        "model_path": model_path,
-        "api_model_version": api_model_version,
-        "n_estimators": n_estimators,
-        "seed": seed,
-        "scikit_learn": sklearn.__version__,
-        "numpy": np.__version__,
-    }
-    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest()
 
 
 def load_results(path: Path) -> list[dict]:
@@ -437,6 +384,78 @@ def resume_state(
     return "protocol-mismatch"
 
 
+def build_condition_plan(
+    evidence: dict,
+    train_idx: np.ndarray,
+    y: np.ndarray,
+    test_rows: int,
+    *,
+    model_path: str,
+    api_model_version: str,
+    n_estimators: int,
+    seed: int = SEED,
+) -> list[dict]:
+    """Build every requested size once for both audit and hosted execution."""
+    conditions: list[dict] = []
+    for sample in evidence["samples"]:
+        requested_rows = int(sample["requested_rows"])
+        run_idx = sample_train_indices(train_idx, y, requested_rows, seed)
+        actual_rows = int(len(run_idx))
+        current_sample_hash = sample_sha256(run_idx)
+        if actual_rows != int(sample["actual_rows"]) or current_sample_hash != sample["sample_sha256"]:
+            raise AssertionError(f"Sample reconstruction changed at {requested_rows:,} rows")
+        current_protocol_hash = protocol_fingerprint(
+            dataset_hash=evidence["dataset_sha256"],
+            split_hash=evidence["split_sha256"],
+            sample_hash=current_sample_hash,
+            requested_rows=requested_rows,
+            actual_rows=actual_rows,
+            model_path=model_path,
+            api_model_version=api_model_version,
+            n_estimators=n_estimators,
+            seed=seed,
+        )
+        conditions.append(
+            {
+                "requested_rows": requested_rows,
+                "run_idx": run_idx,
+                "actual_rows": actual_rows,
+                "test_rows": test_rows,
+                "run_id": f"{model_path}-{requested_rows}-{n_estimators}est-seed{seed}",
+                "sample_hash": current_sample_hash,
+                "protocol_hash": current_protocol_hash,
+            }
+        )
+    return conditions
+
+
+def is_relative_to(path: Path, parent: Path) -> bool:
+    try:
+        path.relative_to(parent)
+    except ValueError:
+        return False
+    return True
+
+
+def resolve_results_dir(args: argparse.Namespace, parser: argparse.ArgumentParser) -> Path:
+    """Keep hosted output isolated from the published evidence directory."""
+    if args.results_dir is None:
+        if not args.audit_only:
+            parser.error("--results-dir is required for hosted runs; published case results are read-only")
+        return DEFAULT_RESULTS_DIR
+
+    results_dir = args.results_dir.expanduser().resolve()
+    if not args.audit_only and (
+        results_dir == DEFAULT_RESULTS_DIR
+        or is_relative_to(results_dir, DEFAULT_RESULTS_DIR)
+    ):
+        parser.error(
+            "--results-dir for hosted runs cannot be cases/covertype/results "
+            "or one of its descendants"
+        )
+    return results_dir
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -454,7 +473,17 @@ def main() -> None:
         "--data-dir",
         type=Path,
         default=None,
-        help="Covertype cache directory (default: .data or COVERTYPE_DATA_DIR)",
+        help="Covertype cache directory (default: repo/.data or COVERTYPE_DATA_DIR)",
+    )
+    parser.add_argument(
+        "--results-dir",
+        type=Path,
+        default=None,
+        help=(
+            "Run records and audit output directory. Required for hosted runs and "
+            "must be outside cases/covertype/results; audit-only defaults to "
+            "cases/covertype/results for saved-evidence reads."
+        ),
     )
     parser.add_argument(
         "--audit-only",
@@ -466,11 +495,16 @@ def main() -> None:
         action="store_true",
         help="Explicitly skip a legacy record without protocol fingerprints",
     )
-    parser.add_argument("--verify-snapshot", action="store_true", help="With --audit-only, compare the reconstruction to the published protocol JSON")
+    parser.add_argument(
+        "--verify-snapshot",
+        action="store_true",
+        help="With --audit-only, compare the reconstruction to the published protocol JSON",
+    )
     args = parser.parse_args()
     if args.verify_snapshot and not args.audit_only:
         parser.error("--verify-snapshot requires --audit-only")
 
+    results_dir = resolve_results_dir(args, parser)
     data_dir = args.data_dir.expanduser().resolve() if args.data_dir else default_data_dir()
     if not args.audit_only:
         require_tabpfn_token()
@@ -478,86 +512,64 @@ def main() -> None:
     full_train_rows = int(len(train_idx))
     sizes = parse_sizes(args.sizes, full_train_rows)
     evidence = audit_protocol(X, y, train_idx, test_idx, sizes)
+    conditions = build_condition_plan(
+        evidence,
+        train_idx,
+        y,
+        len(test_idx),
+        model_path=args.model_path,
+        api_model_version=args.api_model_version,
+        n_estimators=args.n_estimators,
+    )
 
     if args.audit_only:
         if args.verify_snapshot:
-            snapshot = json.loads((RESULTS / "covertype_protocol.json").read_text())
+            snapshot = json.loads((results_dir / "covertype_protocol.json").read_text())
             if evidence != snapshot:
                 raise SystemExit("Local reconstruction differs from the published protocol snapshot")
             print("Verified protocol snapshot against local dataset", file=sys.stderr)
-        existing_runs = load_results(RESULTS / f"runs_{args.tag}.json")
+        existing_runs = load_results(results_dir / f"runs_{args.tag}.json")
         existing_by_id = {run["run_id"]: run for run in existing_runs}
-        sample_hashes = {
-            int(item["requested_rows"]): item["sample_sha256"] for item in evidence["samples"]
-        }
         resume_audit = []
-        for requested_rows in sizes:
-            run_id = f"{args.model_path}-{requested_rows}-{args.n_estimators}est-seed{SEED}"
-            current_sample_hash = sample_hashes[requested_rows]
-            current_protocol_hash = protocol_fingerprint(
-                dataset_hash=evidence["dataset_sha256"],
-                split_hash=evidence["split_sha256"],
-                sample_hash=current_sample_hash,
-                requested_rows=requested_rows,
-                actual_rows=requested_rows,
-                model_path=args.model_path,
-                api_model_version=args.api_model_version,
-                n_estimators=args.n_estimators,
-                seed=SEED,
-            )
+        for condition in conditions:
+            run_id = condition["run_id"]
             existing = existing_by_id.get(run_id)
             resume_audit.append(
                 {
                     "run_id": run_id,
                     "resume_state": resume_state(
                         existing,
-                        protocol_hash=current_protocol_hash,
-                        sample_hash=current_sample_hash,
-                        actual_rows=requested_rows,
-                        test_rows=len(test_idx),
+                        protocol_hash=condition["protocol_hash"],
+                        sample_hash=condition["sample_hash"],
+                        actual_rows=condition["actual_rows"],
+                        test_rows=condition["test_rows"],
                     ),
                     "recorded_sample_sha256": existing.get("sample_sha256") if existing else None,
                     "recorded_protocol_fingerprint": existing.get("protocol_fingerprint") if existing else None,
-                    "expected_sample_sha256": current_sample_hash,
-                    "expected_protocol_fingerprint": current_protocol_hash,
+                    "expected_sample_sha256": condition["sample_hash"],
+                    "expected_protocol_fingerprint": condition["protocol_hash"],
                 }
             )
         evidence["resume_audit"] = resume_audit
         print(json.dumps(evidence, indent=2))
         return
 
-    RESULTS.mkdir(parents=True, exist_ok=True)
-    result_path = RESULTS / f"runs_{args.tag}.json"
+    results_dir.mkdir(parents=True, exist_ok=True)
+    result_path = results_dir / f"runs_{args.tag}.json"
     runs = load_results(result_path)
     by_key = {run["run_id"]: run for run in runs}
 
     planned: list[dict] = []
     legacy_reused = 0
-    sample_hashes = {
-        int(item["requested_rows"]): item["sample_sha256"] for item in evidence["samples"]
-    }
-    for requested_rows in sizes:
-        run_idx = sample_train_indices(train_idx, y, requested_rows, SEED)
-        run_id = f"{args.model_path}-{requested_rows}-{args.n_estimators}est-seed{SEED}"
-        current_sample_hash = sample_hashes[requested_rows]
-        current_protocol_hash = protocol_fingerprint(
-            dataset_hash=evidence["dataset_sha256"],
-            split_hash=evidence["split_sha256"],
-            sample_hash=current_sample_hash,
-            requested_rows=requested_rows,
-            actual_rows=len(run_idx),
-            model_path=args.model_path,
-            api_model_version=args.api_model_version,
-            n_estimators=args.n_estimators,
-            seed=SEED,
-        )
+    for condition in conditions:
+        run_id = condition["run_id"]
         existing = by_key.get(run_id)
         state = resume_state(
             existing,
-            protocol_hash=current_protocol_hash,
-            sample_hash=current_sample_hash,
-            actual_rows=len(run_idx),
-            test_rows=len(test_idx),
+            protocol_hash=condition["protocol_hash"],
+            sample_hash=condition["sample_hash"],
+            actual_rows=condition["actual_rows"],
+            test_rows=condition["test_rows"],
         )
         if state == "validated" and not args.force:
             print(f"skip validated existing {run_id}", flush=True)
@@ -586,15 +598,7 @@ def main() -> None:
                 f"Existing record {run_id} has a different protocol fingerprint. "
                 "Use --force to rerun and replace it deliberately."
             )
-        planned.append(
-            {
-                "requested_rows": requested_rows,
-                "run_idx": run_idx,
-                "run_id": run_id,
-                "sample_hash": current_sample_hash,
-                "protocol_hash": current_protocol_hash,
-            }
-        )
+        planned.append(condition)
 
     if not planned:
         if legacy_reused:
@@ -608,7 +612,7 @@ def main() -> None:
         return
 
     require_tabpfn_token()
-    meta_path = RESULTS / "metadata.json"
+    meta_path = results_dir / "metadata.json"
     meta = json.loads(meta_path.read_text()) if meta_path.exists() else {}
     meta.update(
         {
@@ -644,7 +648,10 @@ def main() -> None:
             with marker.open("x") as handle:
                 handle.write(item["protocol_hash"] + "\n")
         except FileExistsError:
-            raise SystemExit(f"Ambiguous previous request: {marker}. Check account usage before clearing the marker to retry.")
+            raise SystemExit(
+                f"Ambiguous previous request: {marker}. Check account usage before "
+                "clearing the marker to retry."
+            )
         record = run_one(
             X,
             y,

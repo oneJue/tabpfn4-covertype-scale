@@ -25,7 +25,7 @@ from huggingface_hub import hf_hub_download
 from kokoro import KModel, KPipeline
 from num2words import num2words
 
-from motion_film import load_film
+from scenes import load_film
 
 ROOT = Path(__file__).resolve().parent
 MODEL = "hexgrad/Kokoro-82M"
@@ -137,7 +137,7 @@ def main():
         type=Path,
         help="optional pre-downloaded pinned Kokoro model tree",
     )
-    parser.add_argument("--output", type=Path, default=ROOT / "media/voiceover")
+    parser.add_argument("--output", type=Path, default=ROOT / "voiceover")
     args = parser.parse_args()
     pipeline, voice = session(args.model_dir)
     tracks, chapters = [], []

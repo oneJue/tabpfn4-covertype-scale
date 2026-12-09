@@ -1,64 +1,50 @@
-# When does a taxi ETA need two million trips?
+# Scaling TabPFN-4: taxi ETAs and forest cover
 
-On rarely seen routes, the extra history mattered. We gave TabPFN-4 **2,205,325** past NYC taxi trips instead of a random **100,000**, then compared its predictions on the same 28,000 rides the following week. The average absolute ETA error fell by **2.08 minutes** on routes seen only 1–9 times in the full history, but by just **2.7 seconds** on routes seen at least 100 times. Across all rides, the gain was **6.6 seconds**.
+What do you gain by giving a tabular model more training rows? We tested two predictions: **how long a taxi ride will take** (regression) and **which forest cover type grows on a plot** (seven-class classification). In each case we held the test rows fixed and changed the amount of training data. The two scores answer different questions; they are not a combined benchmark.
 
-**[Download the 1:43 narrated film (MP4)](https://raw.githubusercontent.com/oneJue/tabpfn4-covertype-scale/b1a50950e7b55602289743527aa69d381a2717d0/tabpfn4_covertype_story.mp4)** · [Storyboard](media/storyboard.jpg) · [English subtitles](tabpfn4_covertype_story.srt) · [Reproduce without an API key](#reproduce-the-results)
+| Case | Evaluation | What changed with more training rows? |
+|---|---|---|
+| [01 · NYC Yellow Taxi](cases/taxi/README.md) | 28,000 rides from the following week | From 100k trips to 2.21M, mean absolute error fell **2.08 min** on rarely seen routes but only **2.7 s** on common routes. |
+| [02 · UCI Covertype](cases/covertype/README.md) | 116,203 plots in one stratified holdout | From 100k plots to 464,809, accuracy rose from **96.33% to 98.27%**: **2,261 fewer errors** on the same holdout. |
 
-[Advent of TabPFN-4 · Day 1](https://platform.priorlabs.ai/advent/day/1) · Track: *Get the most out of it*
+![TabPFN-4 at three training sizes per case: taxi RMSE fell from 5.375 to 5.127 minutes; forest cover accuracy rose from 96.33% to 98.27%.](media/overview.png)
 
-![Taxi ETA error at three training sizes, with full-history results and a comparison on forest cover classification](results/figures/day1_overview.png)
+[Download the narrated film (MP4 · 1:43)](https://raw.githubusercontent.com/oneJue/tabpfn4-covertype-scale/b1a50950e7b55602289743527aa69d381a2717d0/tabpfn4_covertype_story.mp4) · [English subtitles](media/day1.srt) · [Day 1 challenge: *Get the most out of it*](https://platform.priorlabs.ai/advent/day/1)
 
-## Which trips got better ETAs?
+## Read the evidence
 
-At pickup, the model knows the time, pickup zone and stated destination zone (using the recorded drop-off zone as a proxy). It sees neither distance traveled nor fare. We trained on trips completed before January 25, 2024, then tested on 4,000 rides per day from January 25–31. A route is a pickup–destination zone pair; the reverse direction counts separately.
+**Taxi: where did more history pay off?** On the same one million training trips, v4 finished the batch in **34.8 s** versus **407.0 s** for v3.5, but used twice the tokens. Taking v4 from one million trips to the full history took another **36.5 s** for just **15 fewer** predictions off by more than five minutes. The [case walkthrough](cases/taxi/README.md) follows the timeline, the baseline and the threshold crossings; [trip-level predictions](cases/taxi/results/predictions.csv.gz) let you recompute the errors and threshold crossings.
 
-Only **507** test rides took the rarely seen routes. Their mean absolute error fell from **10.57 to 8.49 minutes**: the estimates improved, but these rides were still hard to predict. Common routes accounted for **25,940** rides, which helps explain why the overall average barely moved. [See every route group and service day.](results/figures/taxi_slices.png)
+**Covertype: which metric decides the winner?** At full training size, v4 led on overall accuracy, but **v3.5 led on balanced accuracy** (96.75% vs. 96.47%) when each class counted equally. The [case walkthrough](cases/covertype/README.md) explains the matched training sizes, and the [protocol audit](cases/covertype/results/protocol_audit.md) distinguishes recorded scores from reconstructed split identities. The original runs did not retain per-plot predictions.
 
-With full history instead of 100k, **868** predictions moved within five minutes of the actual trip time, while **658** moved outside that margin. That left **210 fewer misses** across the week. [Paired counts](results/taxi/slices_pairs.csv) · [Trip-level predictions](results/taxi/predictions.csv.gz) · [Data and split](DATA.md)
+## Reproduce either case
 
-## What did the extra history cost?
-
-All rows below use the same 28,000 test rides. The route-mean baseline uses all historical trips and falls back to the citywide mean for unseen routes. Times are for one complete `fit` + batch `predict`, not for serving a single ETA.
-
-| Model · training trips | RMSE (min) ↓ | Misses >5 min ↓ | Batch time | Tokens used |
-|---|---:|---:|---:|---:|
-| Route mean · full | 6.380 | 6,891 | Not timed | 0 |
-| v4 · most recent 100k | 6.032 | 7,200 | 14.1 s | 19,049 |
-| v4 · random 100k | 5.375 | 5,127 | 13.2 s | 19,049 |
-| v4 · random 1M | 5.191 | 4,932 | 34.8 s | 1,033,224 |
-| v4 · full 2.21M | **5.127** | **4,917** | 71.3 s | 1,033,224 |
-| v3.5 · same 1M as v4 | 5.234 | 5,032 | 407.0 s | 516,612 |
-
-At **100k**, sampling across the training window beat taking only the latest trips at the same token cost. Moving from random 100k to **1M** cut the five-minute miss count by **195**. Moving from 1M to full cut it by just **15** more, took 36.5 seconds longer and used the same number of tokens. On identical 1M training rows, v4 ran the batch **11.7× faster** than v3.5 but used **twice the tokens**. [Run settings and usage counters](results/taxi/summary.json)
-
-## Does the pattern hold for forest cover?
-
-On **UCI Covertype**, the task is to identify one of seven forest cover types from 54 terrain features. On a fixed holdout of 116,203 plots, increasing v4’s training set from 100,000 to 464,809 raised accuracy from **96.33% to 98.27%**: **2,261 fewer errors** (4,269 → 2,008).
-
-The choice of metric changes the comparison. With all training rows, v4 had higher overall accuracy than v3.5 (98.27% vs. 98.16%), but **v3.5 had higher balanced accuracy** (96.75% vs. 96.47%) when all seven classes counted equally. This was a random holdout, not a test in a new forest. The six runs retained aggregate scores, so we can count the net difference in errors, not identify which plots changed predictions. [All training sizes](results/model_comparison.csv) · [Split and evidence audit](results/protocol_audit.md)
-
-## Reproduce the results
-
-From a clone, install the pinned dependencies once. The final command then recomputes taxi metrics from the saved predictions and rebuilds the tables and figures. **No API key, raw trip download or paid inference is needed for the report.**
+From the repository root, install the pinned environment once. After that, both reports run **offline** using the included evidence; no API key or raw dataset is needed.
 
 ```bash
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r requirements.lock
-./run_all.sh
+./run_all.sh                  # both reports + the overview above
 ```
 
-<details>
-<summary>Run new hosted predictions (paid)</summary>
+| To reproduce only… | Run | Output |
+|---|---|---|
+| Taxi | `./run_all.sh report taxi` | [Trip-level metric checks, route and day summaries](cases/taxi/results/) |
+| Covertype | `./run_all.sh report covertype` | [Scaling table, version comparison and protocol audit](cases/covertype/results/) |
 
-Set `TABPFN_TOKEN` in your environment. To get a taxi token estimate before inference, run `.venv/bin/python taxi.py quote`. To rerun both tasks, use `./run_all.sh paid all`; use `paid taxi` or `paid cover` for just one. The script writes to a fresh `reruns/` directory and prints the command to resume it. For a local taxi Parquet file, pass `--data /path/to/yellow_tripdata_2024-01.parquet`.
-
-The 11 hosted runs used **4,279,379 tokens** (2,621,158 taxi + 1,658,221 Covertype), excluding a separate 40,324-token smoke test. Usage is the change in the account counter around each request. Row counts describe what the client sent, not how the service processed it. Times include transport and service overhead; each configuration was timed once. The client ran on Apple Silicon with Python 3.12.13 and `tabpfn-client 0.11.4`; the service did not expose its accelerator type or count.
-
-</details>
+Each case directory contains its protocol, Python modules and results. The [film, narration and rendering tools](media/README.md) are separate from both experiments.
 
 <details>
-<summary>Rebuild the narrated film (offline)</summary>
+<summary>New hosted runs and measured cost (optional, paid)</summary>
 
-Run `.venv/bin/python build_video.py` with system `ffmpeg` installed (or install `requirements-video.txt`). It uses the [seven saved voice tracks and cue times](media/voiceover) to render the film and subtitles offline. To record a new take, edit the [English script](media/narration.json), run `uv run --script generate_voiceover.py` (downloads the pinned Kokoro model on first use), then rebuild.
+With `TABPFN_TOKEN` set in your environment, use `./run_all.sh paid taxi`, `./run_all.sh paid covertype` or `./run_all.sh paid all`. Outputs and a copy of the case code go into a new `reruns/` directory, not into the published results. To resume, use the command printed by the runner. `./run_all.sh --help` lists options, including reuse of a local taxi Parquet file.
+
+| Published runs | Hosted configurations | Measured tokens |
+|---|---:|---:|
+| NYC Yellow Taxi | 5 | 2,621,158 |
+| UCI Covertype | 6 | 1,658,221 |
+| **Total** | **11** | **4,279,379** |
+
+The total excludes a 40,324-token smoke test. Tokens are changes in the account counter, not a price quote. Each batch was timed once, from `fit` through prediction, including network and service overhead. Row counts describe the client input; the service did not expose its internal sampling or accelerator configuration. The client ran on Apple Silicon with Python 3.12.13 and `tabpfn-client 0.11.4`.
 
 </details>

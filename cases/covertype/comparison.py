@@ -1,8 +1,13 @@
-#!/usr/bin/env python3
-"""Compare TabPFN-4 and TabPFN-3.5 at matched Covertype training sizes."""
+"""Render the frozen Covertype model-comparison evidence bundle.
+
+This is an offline report over publication evidence. It requires the saved
+protocol snapshot and legacy run records and is not a fresh-hosted-output
+renderer.
+"""
 
 from __future__ import annotations
 
+import argparse
 import csv
 import json
 from pathlib import Path
@@ -10,27 +15,44 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
-from make_report import load_protocol_evidence, run_evidence_status, test_errors
+from .evidence import (
+    DEFAULT_RESULTS_DIR,
+    load_protocol_evidence,
+    require_publication_evidence,
+    run_evidence_status,
+    test_errors,
+)
 
-ROOT = Path(__file__).resolve().parent
-RESULTS = ROOT / "results"
-FIGURES = RESULTS / "figures"
 
-
-def load(name: str) -> list[dict]:
-    runs = json.loads((RESULTS / name).read_text())
+def load(name: str, results_dir: Path) -> list[dict]:
+    runs = json.loads((results_dir / name).read_text())
     if len({run["run_id"] for run in runs}) != len(runs):
         raise ValueError(f"Duplicate run_id values in {name}")
     return sorted(runs, key=lambda run: run["train_rows_requested"])
 
 
 def main() -> None:
-    FIGURES.mkdir(parents=True, exist_ok=True)
-    v4 = load("runs_main.json")
-    v35 = load("runs_baseline35.json")
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--results-dir",
+        type=Path,
+        default=DEFAULT_RESULTS_DIR,
+        help=(
+            "Offline publication-evidence directory containing runs and "
+            "covertype_protocol.json (default: cases/covertype/results)"
+        ),
+    )
+    args = parser.parse_args()
+    results_dir = args.results_dir.expanduser().resolve()
+    require_publication_evidence(results_dir)
+    figures = results_dir / "figures"
+    figures.mkdir(parents=True, exist_ok=True)
+
+    v4 = load("runs_main.json", results_dir)
+    v35 = load("runs_baseline35.json", results_dir)
     if any(r["model_path"] != "v4_default" for r in v4) or any(r["model_path"] != "v3.5_default" for r in v35):
         raise ValueError("Unexpected model assignment")
-    evidence, _ = load_protocol_evidence(v4 + v35)
+    evidence, _ = load_protocol_evidence(v4 + v35, results_dir)
     by_size_v4 = {run["train_rows_actual"]: run for run in v4}
     by_size_v35 = {run["train_rows_actual"]: run for run in v35}
     shared = sorted(set(by_size_v4) & set(by_size_v35))
@@ -59,7 +81,7 @@ def main() -> None:
         "v35_tokens",
         "evidence_status",
     ]
-    with (RESULTS / "model_comparison.csv").open("w", newline="") as handle:
+    with (results_dir / "model_comparison.csv").open("w", newline="") as handle:
         writer = csv.writer(handle, lineterminator="\n")
         writer.writerow(columns)
         for rows in shared:
@@ -111,7 +133,7 @@ def main() -> None:
             "diagnostic: the historical probability row sums and warning payloads were not stored.",
         ]
     )
-    (RESULTS / "model_comparison.md").write_text("\n".join(lines) + "\n")
+    (results_dir / "model_comparison.md").write_text("\n".join(lines) + "\n")
 
     plt.rcParams.update(
         {
@@ -181,11 +203,11 @@ def main() -> None:
         fontsize=8.5,
         color="#555555",
     )
-    fig.savefig(FIGURES / "model_comparison.png", dpi=180)
+    fig.savefig(figures / "model_comparison.png", dpi=180)
     plt.close(fig)
-    print("wrote", RESULTS / "model_comparison.csv")
-    print("wrote", RESULTS / "model_comparison.md")
-    print("wrote", FIGURES / "model_comparison.png")
+    print("wrote", results_dir / "model_comparison.csv")
+    print("wrote", results_dir / "model_comparison.md")
+    print("wrote", figures / "model_comparison.png")
 
 
 if __name__ == "__main__":
