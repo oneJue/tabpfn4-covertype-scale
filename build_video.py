@@ -13,9 +13,9 @@ The visual side is owned by ``motion_film.py`` and follows this contract::
         chapter_seconds,               # frame-aligned chapter duration
     )                                  # -> PIL RGB image, 1920x1080
 
-This script owns timing, per-sentence macOS ``say`` audio (or recorded chapter
-audio), lightweight original SFX, SRT generation, frame-accurate H.264/AAC
-encoding, verification, and atomic replacement of the requested outputs.
+This script owns recorded chapter timing, lightweight chapter-transition SFX,
+SRT generation, frame-accurate H.264/AAC encoding, verification, and atomic
+replacement of the requested outputs.
 
 Examples::
 
@@ -25,9 +25,14 @@ Examples::
     .venv/bin/python outputs/day1-tabpfn4-scale/build_video.py \
         --audio-dir path/to/recorded --no-sfx --timing-json /tmp/day1.timing.json
 
-Recorded chapter audio may be named ``01.wav`` or ``voice_01.wav``. The
-sentence starts are then distributed proportionally over each recorded chapter.
-No network, account, or API is used.
+The default build reads ``media/voiceover/01.flac`` through ``07.flac`` and
+requires ``media/voiceover/alignment.json``. Custom ``--audio-dir`` recordings
+may use ``01.flac``, ``01.wav`` or ``voice_01.wav``; an alignment file beside
+them is optional. When present, its sentence text and measured
+``starts``/``ends`` must match the film narration exactly, and subtitles and
+visual cues use those measured intervals. Without one, custom recordings keep
+the proportional timing fallback. Sound design is limited to quiet
+chapter-transition cues by default. No network, account, or API is used.
 """
 
 from __future__ import annotations
@@ -60,8 +65,8 @@ HEAD_SECONDS = 0.25
 TAIL_SECONDS = 0.50
 DEFAULT_MIN_SECONDS = 70.0
 DEFAULT_MAX_SECONDS = 125.0
-VOICE = "Samantha"
-RATE = 165
+DEFAULT_VOICEOVER_DIR = ROOT / "media" / "voiceover"
+ALIGNMENT_FILENAME = "alignment.json"
 
 FFMPEG: str | None = None
 _ACTIVE_FILM = None
@@ -194,22 +199,6 @@ def _audio_levels(samples: np.ndarray) -> tuple[float, float]:
     return rms, peak
 
 
-def _synthesize_voice(text: str, path: Path, voice: str, rate: int) -> None:
-    if not shutil.which("say"):
-        raise RuntimeError(
-            "macOS say is unavailable; provide --audio-dir with 01.wav/voice_01.wav"
-        )
-    result = subprocess.run(
-        ["say", "-v", voice, "-r", str(rate), "-o", str(path), text],
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode != 0:
-        raise RuntimeError(
-            (result.stderr or "").strip() or f"say failed for sentence: {text!r}"
-        )
-
-
 # ---------------------------------------------------------------------------
 # Timing and frame sequence
 
@@ -223,6 +212,7 @@ class ChapterTiming:
     sentence_ends: tuple[float, ...]
     sentences: tuple[str, ...]
     recorded: bool
+    aligned: bool = False
 
     @property
     def duration(self) -> float:
@@ -327,17 +317,76 @@ def _validate_script(film) -> tuple[tuple[str, ...], ...]:
     return tuple(chapters)
 
 
-def _recorded_path(audio_dir: Path, chapter_index: int) -> Path:
+def _chapter_audio_candidates(audio_dir: Path, chapter_index: int) -> tuple[Path, ...]:
     number = chapter_index + 1
-    for name in (f"{number:02d}.wav", f"voice_{number:02d}.wav"):
-        candidate = audio_dir / name
+    return tuple(
+        audio_dir / name
+        for name in (
+            f"{number:02d}.flac",
+            f"{number:02d}.wav",
+            f"voice_{number:02d}.flac",
+            f"voice_{number:02d}.wav",
+        )
+    )
+
+
+def _recorded_path(audio_dir: Path, chapter_index: int) -> Path:
+    candidates = _chapter_audio_candidates(audio_dir, chapter_index)
+    for candidate in candidates:
         if candidate.is_file():
             return candidate
+    expected = " or ".join(str(path) for path in candidates)
     raise FileNotFoundError(
-        f"missing recorded chapter {number:02d}: expected "
-        f"{audio_dir / f'{number:02d}.wav'} or "
-        f"{audio_dir / f'voice_{number:02d}.wav'}"
+        f"missing recorded chapter {chapter_index + 1:02d}: expected {expected}"
     )
+
+
+def _load_alignment(
+    path: Path,
+    script: Sequence[Sequence[str]],
+    audio_seconds: Sequence[float],
+) -> tuple[tuple[tuple[float, ...], tuple[float, ...]], ...]:
+    """Validate strict alignment JSON and return head-padded spans per chapter."""
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    if (
+        not isinstance(raw, dict)
+        or type(raw.get("version")) is not int
+        or raw["version"] != 1
+    ):
+        raise ValueError(f"{path}: expected alignment version 1")
+    chapters = raw.get("chapters")
+    if not isinstance(chapters, list) or len(chapters) != len(script):
+        raise ValueError(f"{path}: expected {len(script)} chapters")
+    spans = []
+    for index, (entry, lines, duration) in enumerate(
+        zip(chapters, script, audio_seconds, strict=True), 1
+    ):
+        source = f"{path}, chapter {index}"
+        if not isinstance(entry, dict) or entry.get("text") != list(lines):
+            raise ValueError(f"{source}: aligned text does not match the narration")
+        starts, ends = entry.get("starts"), entry.get("ends")
+        if not all(
+            isinstance(v, list) and len(v) == len(lines) for v in (starts, ends)
+        ):
+            raise ValueError(f"{source}: expected one start and end per narration beat")
+        previous_end = 0.0
+        for beat, (start, end) in enumerate(zip(starts, ends), 1):
+            if not all(
+                type(v) in (int, float) and math.isfinite(v) for v in (start, end)
+            ):
+                raise ValueError(f"{source}, beat {beat}: invalid timestamp")
+            if not previous_end <= start < end <= duration + 0.001:
+                raise ValueError(
+                    f"{source}, beat {beat}: overlapping or out-of-range interval {start}–{end}"
+                )
+            previous_end = end
+        spans.append(
+            (
+                tuple(HEAD_SECONDS + v for v in starts),
+                tuple(HEAD_SECONDS + v for v in ends),
+            )
+        )
+    return tuple(spans)
 
 
 def _sentence_weights(sentences: Sequence[str]) -> list[float]:
@@ -366,47 +415,30 @@ def _proportional_spans(
 
 def _build_timeline(
     film,
-    temp: Path,
     *,
-    audio_dir: Path | None,
-    voice: str,
-    rate: int,
+    audio_dir: Path,
+    alignment: Path | None = None,
 ) -> tuple[FilmTimeline, np.ndarray]:
     script = _validate_script(film)
+    sources = tuple(_recorded_path(audio_dir, index) for index in range(len(script)))
+    speeches = tuple(_decode_audio(source) for source in sources)
+    audio_seconds = tuple(len(speech) / SAMPLE_RATE for speech in speeches)
+    aligned_spans = (
+        _load_alignment(alignment, script, audio_seconds) if alignment else None
+    )
     head_samples = int(round(HEAD_SECONDS * SAMPLE_RATE))
     tail_samples = int(round(TAIL_SECONDS * SAMPLE_RATE))
     chapters: list[ChapterTiming] = []
     chapter_audio: list[np.ndarray] = []
     start_frame = 0
 
-    for chapter_index, sentences in enumerate(script):
-        recorded = audio_dir is not None
-        if recorded:
-            source = _recorded_path(audio_dir, chapter_index)
-            speech = _decode_audio(source)
-            speech_seconds = len(speech) / SAMPLE_RATE
-            starts, ends = _proportional_spans(sentences, speech_seconds, HEAD_SECONDS)
+    for chapter_index, (sentences, speech) in enumerate(zip(script, speeches)):
+        if aligned_spans is not None:
+            starts, ends = aligned_spans[chapter_index]
         else:
-            parts: list[np.ndarray] = []
-            durations: list[float] = []
-            for sentence_index, sentence in enumerate(sentences):
-                say_path = temp / f"say_{chapter_index + 1:02d}_{sentence_index + 1:02d}.aiff"
-                _synthesize_voice(sentence, say_path, voice, rate)
-                part = _decode_audio(say_path)
-                if len(part) == 0:
-                    raise RuntimeError(f"empty audio for sentence {sentence!r}")
-                parts.append(part)
-                durations.append(len(part) / SAMPLE_RATE)
-            speech = np.concatenate(parts, axis=0)
-            speech_seconds = len(speech) / SAMPLE_RATE
-            starts_list: list[float] = []
-            ends_list: list[float] = []
-            cursor = HEAD_SECONDS
-            for duration in durations:
-                starts_list.append(cursor)
-                cursor += duration
-                ends_list.append(cursor)
-            starts, ends = tuple(starts_list), tuple(ends_list)
+            starts, ends = _proportional_spans(
+                sentences, audio_seconds[chapter_index], HEAD_SECONDS
+            )
 
         raw_samples = head_samples + len(speech) + tail_samples
         frames = max(1, math.ceil(raw_samples / SAMPLES_PER_FRAME))
@@ -433,7 +465,8 @@ def _build_timeline(
                 sentence_starts=starts,
                 sentence_ends=ends,
                 sentences=sentences,
-                recorded=recorded,
+                recorded=True,
+                aligned=aligned_spans is not None,
             )
         )
         start_frame += frames
@@ -457,19 +490,6 @@ def _normalise_peak(waveform: np.ndarray, peak: float = 1.0) -> np.ndarray:
     if current <= 1e-12:
         return waveform
     return waveform * (peak / current)
-
-
-def _meter_click(rng: np.random.Generator) -> np.ndarray:
-    seconds = 0.040
-    count = int(seconds * SAMPLE_RATE)
-    t = np.arange(count, dtype=np.float64) / SAMPLE_RATE
-    env = np.exp(-t / 0.006)
-    tone = (
-        np.sin(2.0 * np.pi * 1450.0 * t)
-        + 0.38 * np.sin(2.0 * np.pi * 2420.0 * t + 0.4)
-    ) * env
-    transient = rng.normal(0.0, 1.0, count) * np.exp(-t / 0.0018) * 0.18
-    return _normalise_peak((tone + transient).astype(np.float32), 0.85)
 
 
 def _ticket_turn(rng: np.random.Generator) -> np.ndarray:
@@ -507,11 +527,10 @@ def _add_stereo_event(
 
 
 def _build_sfx(timeline: FilmTimeline, temp: Path) -> np.ndarray:
-    """Make sparse, original cue hits; no continuous bed is used."""
+    """Make sparse, original cue hits; narration remains the foreground."""
     total_samples = timeline.total_frames * SAMPLES_PER_FRAME
     sfx = np.zeros((total_samples, CHANNELS), dtype=np.float32)
     rng = np.random.default_rng(20261209)
-    click = _meter_click(rng)
     turn = _ticket_turn(rng)
 
     for chapter in timeline.chapters:
@@ -521,21 +540,10 @@ def _build_sfx(timeline: FilmTimeline, temp: Path) -> np.ndarray:
             sfx,
             chapter_sample + int(0.015 * SAMPLE_RATE),
             turn,
-            gain=0.032 if chapter.index else 0.024,
+            gain=0.020 if chapter.index else 0.016,
             left=0.90 + 0.05 * (chapter.index % 2),
             right=1.05 - 0.05 * (chapter.index % 2),
         )
-        # Small mechanical ticks land on subsequent sentences only.
-        for sentence_start in chapter.sentence_starts[1:]:
-            sample = chapter_sample + int(round(sentence_start * SAMPLE_RATE))
-            _add_stereo_event(
-                sfx,
-                sample,
-                click,
-                gain=0.021,
-                left=1.0,
-                right=0.92,
-            )
     return sfx
 
 
@@ -552,7 +560,11 @@ def _write_wav(path: Path, samples: np.ndarray) -> None:
 
 
 def _mix_soundtrack(
-    timeline: FilmTimeline, voice_track: np.ndarray, temp: Path, *, use_sfx: bool
+    timeline: FilmTimeline,
+    voice_track: np.ndarray,
+    temp: Path,
+    *,
+    use_sfx: bool,
 ) -> Path:
     mixed = voice_track.copy()
     if use_sfx:
@@ -1046,8 +1058,10 @@ def _timing_document(timeline: FilmTimeline, cues: Sequence[Cue]) -> dict:
                 "start": round(chapter.start, 6),
                 "duration": round(chapter.duration, 6),
                 "sentence_starts": [round(value, 6) for value in chapter.sentence_starts],
+                "sentence_ends": [round(value, 6) for value in chapter.sentence_ends],
                 "sentences": list(chapter.sentences),
                 "recorded": chapter.recorded,
+                "aligned": chapter.aligned,
             }
             for chapter in timeline.chapters
         ],
@@ -1066,16 +1080,21 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--timing-json",
         type=Path,
-        help="write frame-aligned chapter starts, durations and sentence starts",
+        help="write frame-aligned chapter starts, durations, sentence starts and ends",
     )
     parser.add_argument(
         "--audio-dir",
         type=Path,
-        help="use recorded 01.wav or voice_01.wav per chapter instead of say",
+        help=(
+            "custom chapter directory; default is media/voiceover, which requires "
+            "alignment.json; accepts 01.flac, 01.wav or voice_01.wav"
+        ),
     )
-    parser.add_argument("--voice", default=VOICE)
-    parser.add_argument("--rate", type=int, default=RATE)
-    parser.add_argument("--no-sfx", action="store_true", help="disable original sound design")
+    parser.add_argument(
+        "--no-sfx",
+        action="store_true",
+        help="disable chapter-transition sound effects",
+    )
     parser.add_argument("--ffmpeg", type=Path, help="explicit ffmpeg executable")
     parser.add_argument(
         "--min-seconds",
@@ -1097,11 +1116,6 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = _parse_args(argv)
     if args.min_seconds > args.max_seconds:
         raise SystemExit("--min-seconds must not exceed --max-seconds")
-    if not args.audio_dir and not shutil.which("say"):
-        raise SystemExit("provide --audio-dir with recorded narration or run on macOS with say")
-    audio_dir = args.audio_dir.expanduser().resolve() if args.audio_dir else None
-    if audio_dir and not audio_dir.is_dir():
-        raise SystemExit(f"audio directory does not exist: {args.audio_dir}")
 
     try:
         from motion_film import load_film, render_frame
@@ -1111,8 +1125,33 @@ def main(argv: Sequence[str] | None = None) -> None:
             f"run from the project containing motion_film.py ({exc})"
         ) from exc
 
-    FFMPEG = _resolve_ffmpeg(args.ffmpeg)
     film = load_film()
+    script = _validate_script(film)
+
+    if args.audio_dir is not None:
+        audio_dir = args.audio_dir.expanduser().resolve()
+        if not audio_dir.is_dir():
+            raise SystemExit(f"audio directory does not exist: {args.audio_dir}")
+    else:
+        audio_dir = DEFAULT_VOICEOVER_DIR
+        if not audio_dir.is_dir():
+            raise SystemExit(f"voiceover directory does not exist: {audio_dir}")
+
+    for chapter_index in range(len(script)):
+        _recorded_path(audio_dir, chapter_index)
+
+    candidate = audio_dir / ALIGNMENT_FILENAME
+    if candidate.is_file():
+        alignment = candidate
+    elif candidate.exists():
+        raise SystemExit(f"alignment path is not a file: {candidate}")
+    elif args.audio_dir is not None:
+        alignment = None
+    else:
+        raise SystemExit(f"missing required alignment file: {candidate}")
+
+    FFMPEG = _resolve_ffmpeg(args.ffmpeg)
+
     output = args.output.expanduser().resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     subtitle = output.with_suffix(".srt")
@@ -1126,14 +1165,15 @@ def main(argv: Sequence[str] | None = None) -> None:
         temp = Path(temp_name)
         timeline, voice_track = _build_timeline(
             film,
-            temp,
             audio_dir=audio_dir,
-            voice=args.voice,
-            rate=args.rate,
+            alignment=alignment,
         )
         _activate_sequence(film, timeline, render_frame)
         soundtrack = _mix_soundtrack(
-            timeline, voice_track, temp, use_sfx=not args.no_sfx
+            timeline,
+            voice_track,
+            temp,
+            use_sfx=not args.no_sfx,
         )
         cues = _build_cues(timeline)
         _validate_cues(cues, timeline.total_seconds)
@@ -1166,7 +1206,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         f"wrote {output} ({timeline.total_seconds:.3f}s, {timeline.total_frames} frames)\n"
         f"wrote {subtitle}\n"
         + (f"wrote {timing_path}\n" if timing_path else "")
-        + f"sound design: {'off' if args.no_sfx else 'on'}"
+        + f"sound design: {'off' if args.no_sfx else 'chapter transitions'}"
     )
 
 

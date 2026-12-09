@@ -1,9 +1,9 @@
 [
-  ["You climb into a yellow cab in New York. How long will the ride take?", "At pickup, the driver knows the time and your destination zone. We gave a model those same clues."],
-  ["We started with a hundred thousand past trips, then gave the model a million.", "With all {full.train_rows:,} completed trips, root mean squared error fell from {small.rmse:.2f} to {full.rmse:.2f} minutes.", "Every estimate was tested on the same {test:,} rides the following week."],
-  ["Say a five-minute miss matters to you.", "With the full history, {win:,} rides moved inside that margin.", "{loss:,} went the other way.", "That leaves {net:,} fewer misses across the week."],
-  ["On frequently traveled routes, the extra history shaved just {common:.1f} seconds off the average absolute error.", "On routes seen only one to nine times before, average error fell by {rare:.2f} minutes per ride.", "That second group contained {rare_n:,} rides."],
-  ["We also timed two versions on the same million training trips. Version four finished the batch in {mid.seconds:.1f} seconds.", "Version three point five took {old.seconds:.0f} seconds, with slightly higher error.", "Version four ran {speed:.1f} times as fast and used twice the tokens."],
-  ["We tried a different question in the forest. Which of seven cover types grows on this plot?", "With all {last.train_rows:,} training examples, accuracy rose from {first.accuracy:.2%} to {last.accuracy:.2%}.", "That adds up to {net_forest:,} fewer mistakes on the same test set."],
-  ["Back in the cab, the biggest gain was on streets the model had rarely seen.", "Before buying a longer history, ask which rides you want to get right."]
+  ["You slide into a yellow cab in New York. First question: how long will this take?", "Our model gets just three clues: when you get in, where you are, and which part of town you're headed to."],
+  ["First, we trained TabPFN on a hundred thousand past trips.", "Then a million. Going all the way to two point two million barely nudged the error.", "We tested each version on the same {test:,} rides the following week."],
+  ["Say you don't mind if the estimate is off by five minutes.", "With the full history, {win:,} rides moved inside that window.", "But {loss:,} slipped outside it.", "So that's {net:,} fewer misses that week."],
+  ["On familiar routes, the average miss shrank by less than three seconds.", "On routes the model had seen fewer than ten times, it shrank by just over two minutes.", "That second group was small: {rare_n:,} rides."],
+  ["About {mid.seconds:.0f} seconds. That's how long version four took to train on a million trips and predict the whole batch.", "Version three point five took nearly seven minutes on the very same data.", "So version four was almost twelve times as fast. The catch? Twice as many tokens."],
+  ["Now trade city blocks for forest plots. Can the model tell which kind of forest grows here?", "With more examples, it went from about ninety-six percent right to just over ninety-eight percent.", "That's over two thousand fewer mistakes on the same test plots."],
+  ["So when does a cab ride need two million receipts?", "That week in New York, the extra history mattered most on the least familiar taxi routes."]
 ]

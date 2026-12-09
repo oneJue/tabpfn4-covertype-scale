@@ -1,0 +1,124 @@
+{
+  "version": 1,
+  "model": "hexgrad/Kokoro-82M",
+  "revision": "f3ff3571791e39611d31c381e3a41a3af07b4987",
+  "voice": "af_heart",
+  "chapters": [
+    {
+      "text": [
+        "You slide into a yellow cab in New York. First question: how long will this take?",
+        "Our model gets just three clues: when you get in, where you are, and which part of town you're headed to."
+      ],
+      "starts": [
+        0.275,
+        5.325
+      ],
+      "ends": [
+        5.2,
+        10.5
+      ]
+    },
+    {
+      "text": [
+        "First, we trained TabPFN on a hundred thousand past trips.",
+        "Then a million. Going all the way to two point two million barely nudged the error.",
+        "We tested each version on the same 28,000 rides the following week."
+      ],
+      "starts": [
+        0.275,
+        4.7125,
+        10.0
+      ],
+      "ends": [
+        4.6,
+        9.875,
+        14.35
+      ]
+    },
+    {
+      "text": [
+        "Say you don't mind if the estimate is off by five minutes.",
+        "With the full history, 868 rides moved inside that window.",
+        "But 658 slipped outside it.",
+        "So that's 210 fewer misses that week."
+      ],
+      "starts": [
+        0.325,
+        3.975,
+        9.1125,
+        12.1125
+      ],
+      "ends": [
+        3.875,
+        8.975,
+        11.975,
+        15.075
+      ]
+    },
+    {
+      "text": [
+        "On familiar routes, the average miss shrank by less than three seconds.",
+        "On routes the model had seen fewer than ten times, it shrank by just over two minutes.",
+        "That second group was small: 507 rides."
+      ],
+      "starts": [
+        0.275,
+        4.675,
+        10.125
+      ],
+      "ends": [
+        4.55,
+        9.975,
+        13.625
+      ]
+    },
+    {
+      "text": [
+        "About 35 seconds. That's how long version four took to train on a million trips and predict the whole batch.",
+        "Version three point five took nearly seven minutes on the very same data.",
+        "So version four was almost twelve times as fast. The catch? Twice as many tokens."
+      ],
+      "starts": [
+        0.275,
+        7.125,
+        11.45
+      ],
+      "ends": [
+        6.95,
+        11.275,
+        17.325
+      ]
+    },
+    {
+      "text": [
+        "Now trade city blocks for forest plots. Can the model tell which kind of forest grows here?",
+        "With more examples, it went from about ninety-six percent right to just over ninety-eight percent.",
+        "That's over two thousand fewer mistakes on the same test plots."
+      ],
+      "starts": [
+        0.325,
+        5.875,
+        11.8375
+      ],
+      "ends": [
+        5.75,
+        11.7,
+        15.475
+      ]
+    },
+    {
+      "text": [
+        "So when does a cab ride need two million receipts?",
+        "That week in New York, the extra history mattered most on the least familiar taxi routes."
+      ],
+      "starts": [
+        0.3,
+        3.525
+      ],
+      "ends": [
+        3.375,
+        9.1
+      ]
+    }
+  ]
+}

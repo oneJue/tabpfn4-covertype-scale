@@ -1,119 +1,122 @@
 1
-00:00:00,250 --> 00:00:04,236
-You climb into a yellow cab in New
-York. How long will the ride take?
+00:00:00,525 --> 00:00:05,450
+You slide into a yellow cab in New York.
+First question: how long will this take?
 
 2
-00:00:04,236 --> 00:00:07,102
-At pickup, the driver knows the time and your
+00:00:05,575 --> 00:00:08,039
+Our model gets just three
+clues: when you get in,
 
 3
-00:00:07,102 --> 00:00:09,968
-destination zone. We gave
-a model those same clues.
+00:00:08,039 --> 00:00:10,750
+where you are, and which part
+of town you're headed to.
 
 4
-00:00:10,750 --> 00:00:15,106
-We started with a hundred thousand past
-trips, then gave the model a million.
+00:00:12,192 --> 00:00:16,517
+First, we trained TabPFN on a
+hundred thousand past trips.
 
 5
-00:00:15,106 --> 00:00:19,528
-With all 2,205,325 completed trips, root mean
+00:00:16,629 --> 00:00:21,792
+Then a million. Going all the way to two
+point two million barely nudged the error.
 
 6
-00:00:19,528 --> 00:00:24,582
-squared error fell from 5.37 to 5.13 minutes.
+00:00:21,917 --> 00:00:26,267
+We tested each version on the same
+28,000 rides the following week.
 
 7
-00:00:24,582 --> 00:00:28,921
-Every estimate was tested on the
-same 28,000 rides the following week.
+00:00:27,617 --> 00:00:31,167
+Say you don't mind if the
+estimate is off by five minutes.
 
 8
-00:00:29,708 --> 00:00:31,871
-Say a five-minute miss matters to you.
+00:00:31,267 --> 00:00:36,267
+With the full history, 868
+rides moved inside that window.
 
 9
-00:00:31,871 --> 00:00:36,215
-With the full history, 868
-rides moved inside that margin.
+00:00:36,404 --> 00:00:39,267
+But 658 slipped outside it.
 
 10
-00:00:36,215 --> 00:00:38,610
-658 went the other way.
+00:00:39,404 --> 00:00:42,367
+So that's 210 fewer misses that week.
 
 11
-00:00:38,610 --> 00:00:41,778
-That leaves 210 fewer misses across the week.
+00:00:43,650 --> 00:00:47,925
+On familiar routes, the average miss
+shrank by less than three seconds.
 
 12
-00:00:42,542 --> 00:00:45,496
-On frequently traveled
-routes, the extra history
+00:00:48,050 --> 00:00:50,856
+On routes the model had seen fewer than ten
 
 13
-00:00:45,496 --> 00:00:49,293
-shaved just 2.7 seconds off
-the average absolute error.
+00:00:50,856 --> 00:00:53,350
+times, it shrank by just over two minutes.
 
 14
-00:00:49,293 --> 00:00:52,542
-On routes seen only one to nine times before,
+00:00:53,500 --> 00:00:57,000
+That second group was small: 507 rides.
 
 15
-00:00:52,542 --> 00:00:55,430
-average error fell by 2.08 minutes per ride.
+00:00:58,275 --> 00:01:01,612
+About 35 seconds. That's how
+long version four took to
 
 16
-00:00:55,430 --> 00:00:58,481
-That second group contained 507 rides.
+00:01:01,612 --> 00:01:04,950
+train on a million trips
+and predict the whole batch.
 
 17
-00:00:59,250 --> 00:01:03,009
-We also timed two versions
-on the same million training
+00:01:05,125 --> 00:01:09,275
+Version three point five took nearly
+seven minutes on the very same data.
 
 18
-00:01:03,009 --> 00:01:06,392
-trips. Version four finished
-the batch in 34.8 seconds.
+00:01:09,450 --> 00:01:15,325
+So version four was almost twelve times
+as fast. The catch? Twice as many tokens.
 
 19
-00:01:06,392 --> 00:01:11,319
-Version three point five took 407
-seconds, with slightly higher error.
+00:01:16,658 --> 00:01:19,211
+Now trade city blocks for forest plots. Can
 
 20
-00:01:11,319 --> 00:01:15,770
-Version four ran 11.7 times as
-fast and used twice the tokens.
+00:01:19,211 --> 00:01:22,083
+the model tell which kind
+of forest grows here?
 
 21
-00:01:16,542 --> 00:01:18,936
-We tried a different question in the forest.
+00:01:22,208 --> 00:01:25,315
+With more examples, it
+went from about ninety-six
 
 22
-00:01:18,936 --> 00:01:21,629
-Which of seven cover
-types grows on this plot?
+00:01:25,315 --> 00:01:28,033
+percent right to just
+over ninety-eight percent.
 
 23
-00:01:21,629 --> 00:01:31,245
-With all 464,809 training examples,
-accuracy rose from 96.33% to 98.27%.
+00:01:28,171 --> 00:01:31,808
+That's over two thousand fewer
+mistakes on the same test plots.
 
 24
-00:01:31,245 --> 00:01:36,084
-That adds up to 2,261 fewer
-mistakes on the same test set.
+00:01:33,092 --> 00:01:36,167
+So when does a cab ride
+need two million receipts?
 
 25
-00:01:36,875 --> 00:01:41,163
-Back in the cab, the biggest gain was
-on streets the model had rarely seen.
+00:01:36,317 --> 00:01:39,104
+That week in New York, the extra history
 
 26
-00:01:41,163 --> 00:01:45,127
-Before buying a longer history, ask
-which rides you want to get right.
+00:01:39,104 --> 00:01:41,892
+mattered most on the least
+familiar taxi routes.
