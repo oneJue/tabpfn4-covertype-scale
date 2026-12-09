@@ -1,0 +1,21 @@
+README.md
+  s_cc5f856363da85::t_7cf4fb558661cc 3,5,7-9
+submission.md
+  s_cc5f856363da85::t_920254bbd907c6 1,9,13-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cb10c7f3f57cdd7ef051cfbc5e8206df496dbdbe",
+  "prompts": {},
+  "sessions": {
+    "s_cc5f856363da85": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a25471-cb62-7631-95f2-808089ba7d65",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "oneJue <oneJue@users.noreply.github.com>"
+    }
+  }
+}
