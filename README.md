@@ -4,7 +4,7 @@
 
 A rider gives their destination at pickup. How much trip history helps estimate their arrival time? On 28,000 later NYC Yellow Taxi rides, increasing TabPFN-4’s training history from 100,000 to 2,205,325 trips reduced RMSE from **5.375 to 5.127 minutes**. The average absolute miss fell by just **6.6 seconds**. The biggest gains per ride appeared on routes with few historical examples.
 
-[Watch the two-minute walkthrough](tabpfn4_covertype_story.mp4) · [English subtitles](tabpfn4_covertype_story.srt) · [Read the data protocol](DATA.md) · [Download the paired predictions](results/taxi/predictions.csv.gz)
+[Watch the 1:46 illustrated short film](https://raw.githubusercontent.com/oneJue/tabpfn4-covertype-scale/main/tabpfn4_covertype_story.mp4) · [Preview the seven scenes](media/storyboard.jpg) · [English subtitles](tabpfn4_covertype_story.srt) · [Read the data protocol](DATA.md) · [Download the paired predictions](results/taxi/predictions.csv.gz)
 
 ![Taxi error by history size with the main results from forest cover classification](results/figures/day1_overview.png)
 
@@ -53,4 +53,4 @@ For new hosted predictions, set `TABPFN_TOKEN` in your environment and run `./ru
 
 **Cost and timing.** The five hosted taxi runs consumed **2,621,158 tokens** and the six classification runs **1,658,221**, totaling **4,279,379**. The prior smoke test used another 40,324. Each run’s usage is the account-counter change around the request. Taxi v4 1M and full received identical quotes and charges. Logged row counts describe what the client supplied. The hosted service controls the internal computation. Data processing ran on Apple Silicon with Python 3.12.13 and `tabpfn-client 0.11.4`. The hosted accelerator model and count were unavailable. Times cover `fit()` through the end of batch prediction, including transport and service overhead, with one observation per configuration. [Taxi records](results/taxi/summary.json) · [Covertype v4](results/runs_main.json) · [Covertype v3.5](results/runs_baseline35.json)
 
-**Video rebuild.** Run `.venv/bin/python build_video.py` with system ffmpeg, or install `requirements-video.txt` for the bundled encoder. The default English narration uses macOS `say`. Other systems can pass `--audio-dir` with recorded `voice_01.wav` through `voice_05.wav`.
+**Video rebuild.** Seven animated scenes follow a cab from pickup to a printed receipt, compare batch timers, then visit the Covertype forest. Scene values are read from the published run and paired-slice records. Run `.venv/bin/python build_video.py` with system ffmpeg, or install `requirements-video.txt` for the bundled encoder. The default English narration uses macOS `say`. Other systems can pass `--audio-dir` with recorded `voice_01.wav` through `voice_07.wav`. Use `--no-sfx` for narration without the meter and paper sound effects.

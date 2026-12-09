@@ -1,17 +1,7 @@
 #!/usr/bin/env python3
-"""Build the judge-facing Day 1 overview and the video storyboard.
+"""Load measured Day 1 records and draw the static README overview.
 
-Every metric shown or spoken is computed from measured JSON at render time:
-  - results/runs_main.json
-  - results/runs_baseline35.json
-  - results/taxi/summary.json
-
-The taxi file is intentionally required. The script never substitutes sample
-numbers when it is missing or malformed.
-
-Run with Python, matplotlib and numpy installed:
-  python make_video.py
-  python build_video.py
+The animated film is rendered by build_video.py and motion_film.py.
 """
 
 from __future__ import annotations
@@ -410,47 +400,11 @@ def style_axes(ax: plt.Axes, *, xgrid: bool = False) -> None:
     ax.set_zorder(5)
 
 
-def stat_card(fig: plt.Figure, x: float, y: float, w: float, h: float,
-              label: str, value: str, note: str = "", *, color: str = TEXT,
-              value_size: float = 31, fill: str = PANEL_ALT) -> None:
-    rounded_box(fig, x, y, w, h, face=fill, edge="#2B3858", radius=0.014)
-    compact = h < 0.125
-    label_size = 11.5 if compact else 12.5
-    value_size = min(value_size, 22 if compact else value_size)
-    note_size = 10.5 if compact else 12.5
-    label_y = y + h - (0.016 if compact else 0.024)
-    value_y = y + (0.030 if compact else 0.038)
-    note_y = y + (0.010 if compact else 0.017)
-    fig.text(x + 0.022, label_y, label.upper(), color=MUTED,
-             fontsize=label_size, fontweight="bold", va="top")
-    fig.text(x + 0.022, value_y, value, color=color,
-             fontsize=value_size, fontweight="bold", va="bottom")
-    if note:
-        fig.text(x + 0.022, note_y, note, color=SUBTLE,
-                 fontsize=note_size, va="bottom")
-
-
 def panel_label(fig: plt.Figure, x: float, y: float, title: str,
                 subtitle: str | None = None) -> None:
     fig.text(x, y, title, color=TEXT, fontsize=17, fontweight="bold", va="top")
     if subtitle:
         fig.text(x, y - 0.034, subtitle, color=MUTED, fontsize=12.5, va="top")
-
-
-def _annotate_ends(ax: plt.Axes, xs: list[float], ys: list[float], color: str,
-                  *, decimals: int = 2, above: bool = True) -> None:
-    for x, y in zip(xs, ys):
-        ax.annotate(
-            f"{y:.{decimals}f}",
-            (x, y),
-            xytext=(0, 10 if above else -12),
-            textcoords="offset points",
-            ha="center",
-            va="bottom" if above else "top",
-            color=color,
-            fontsize=12.5,
-            fontweight="bold",
-        )
 
 
 def plot_taxi_rmse(ax, story):
@@ -475,39 +429,6 @@ def plot_taxi_rmse(ax, story):
     style_axes(ax)
 
 
-def plot_cover_accuracy(ax: plt.Axes, story: Story, *, compact: bool = False) -> None:
-    series = {model: cover_series(story, model) for model in ("v3.5", "v4")}
-    for model in ("v3.5", "v4"):
-        points = series.get(model, [])
-        if not points:
-            continue
-        xs = [point.train_rows for point in points]
-        ys = [point.accuracy * 100 for point in points]
-        ax.plot(xs, ys, color=MODEL_COLOR[model],
-                linewidth=3.0 if model == "v4" else 2.2,
-                linestyle="-" if model == "v4" else "--",
-                marker=MODEL_MARKER[model], markersize=8,
-                markeredgewidth=0, label=MODEL_LABEL[model])
-        if not compact or model == "v4":
-            _annotate_ends(ax, xs, ys, MODEL_COLOR[model], above=(model == "v4"))
-    all_points = [point for points in series.values() for point in points]
-    all_rows = [point.train_rows for point in all_points]
-    all_acc = [point.accuracy * 100 for point in all_points]
-    ax.set_xticks(sorted({point.train_rows for point in all_points}))
-    ax.set_xticklabels([fmt_rows(rows) for rows in sorted({point.train_rows for point in all_points})])
-    ax.set_xlabel("" if compact else "Training rows", labelpad=9)
-    ax.set_ylabel("Accuracy (%)", labelpad=9)
-    if all_acc:
-        low, high = min(all_acc), max(all_acc)
-        pad = max(0.12, (high - low) * 0.20)
-        ax.set_ylim(low - pad, high + pad)
-    legend = ax.legend(loc="lower right", frameon=False, fontsize=12.5,
-                       handlelength=2.2)
-    for label in legend.get_texts():
-        label.set_color(TEXT)
-    style_axes(ax)
-
-
 def window(story):
     return f"{story.start:%b %d, %Y} – {story.end:%b %d, %Y}  |  {story.test_rows:,} held-out trips"
 
@@ -516,61 +437,6 @@ def board(section, title, subtitle, page):
     fig = new_figure()
     add_header(fig, section, title, subtitle, title_size=36, subtitle_size=16)
     add_footer(fig, page)
-    return fig
-
-
-def slide_title(s):
-    fig = board("NYC Yellow Taxi", "How long until we get there?",
-                "At pickup, the rider’s destination zone is already known.", 1)
-    for x, label, value, note in [(.055, "At pickup", "Origin + time", "Where and when the trip starts"),
-                                  (.36, "Rider supplies", "Destination zone", "Not the observed drop-off time"),
-                                  (.665, "Estimate", "Trip minutes", "Compare with elapsed time after arrival")]:
-        stat_card(fig, x, .44, .28, .20, label, value, note, color=CYAN, value_size=22)
-    fig.text(.057, .29, "Learn from earlier trips. Score on later pickups.", fontsize=24, color=TEXT)
-    fig.text(.057, .21, window(s), fontsize=16, color=MUTED)
-    return fig
-
-
-def slide_scale(s):
-    fig = board("History size", "Does more history reduce ETA error?", window(s), 2)
-    plot_taxi_rmse(fig.add_axes([.10,.20,.52,.45]), s)
-    pts = s.series("v4")
-    for y, p, label in [(.47, pts[0], "Smallest observed"), (.23, pts[-1], "Largest observed")]:
-        stat_card(fig,.68,y,.26,.18,label,f"{p.rmse:.2f} min",f"{fmt_rows(p.train_rows)} rows · {p.sampling}",color=BLUE)
-    fig.text(.10,.08,"Random subsets and full history only. Lower RMSE is better.", fontsize=15, color=MUTED)
-    return fig
-
-
-def pair_text(s):
-    pair = s.recent_pair()
-    if not pair:
-        return "No matched recent subset", "Recent runs are excluded from the scale curve."
-    a, b = pair
-    return (f"{fmt_rows(a.train_rows)} trips each",
-            f"Random: {a.rmse:.2f} min   /   Recent: {b.rmse:.2f} min RMSE")
-
-
-def slide_selection(s):
-    fig = board("History selection", "Which trips belong in the history?",
-                "Compare random and most-recent trips at the same row count, with TabPFN-4 held fixed.", 3)
-    title, text = pair_text(s)
-    fig.text(.06,.61,title,fontsize=30,color=CYAN,weight="bold")
-    fig.text(.06,.50,text,fontsize=23)
-    p = s.series("v4")[-1]
-    for x,label,value in [(.055,"Mean absolute error",f"{p.mae:.2f} min"),(.51,"ETAs off by over five minutes",fmt_pct(p.gt5_rate))]:
-        stat_card(fig,x,.19,.43,.18,label,value,f"TabPFN-4 · {p.train_rows:,} {p.sampling} rows",color=ORANGE)
-    return fig
-
-
-def slide_cover(s):
-    pts = cover_series(s,"v4")
-    a,b = pts[0],pts[-1]
-    fig = board("UCI Covertype", "A second test: classify forest cover.",
-                f"Same {a.test_rows:,} held-out examples for both models. Higher accuracy is better.",4)
-    plot_cover_accuracy(fig.add_axes([.095,.20,.50,.46]),s)
-    stat_card(fig,.65,.47,.29,.17,"TabPFN-4 accuracy change",f"{(b.accuracy-a.accuracy)*100:+.2f} pp",
-              f"{fmt_rows(a.train_rows)} to {fmt_rows(b.train_rows)} rows",color=GREEN)
-    stat_card(fig,.65,.24,.29,.17,"Hosted run time",f"{a.seconds:.1f} → {b.seconds:.1f} s","Same two TabPFN-4 runs",color=MUTED,value_size=25)
     return fig
 
 
@@ -614,9 +480,6 @@ def overview(s):
     return fig
 
 
-SLIDE_BUILDERS = (slide_title, slide_scale, slide_selection, slide_cover, overview)
-
-
 def write_overview(story, path=OVERVIEW_PNG):
     path.parent.mkdir(parents=True, exist_ok=True)
     fig = overview(story)
@@ -625,54 +488,14 @@ def write_overview(story, path=OVERVIEW_PNG):
     return path
 
 
-def build_narrations(s):
-    pts = s.series("v4")
-    first, last = pts[0], pts[-1]
-    pair = s.recent_pair()
-    selection = (f"Using {pair[0].train_rows:,} trips in each case, the random subset scored "
-                 f"{pair[0].rmse:.2f} minutes RMSE. The most recent trips scored {pair[1].rmse:.2f}."
-                 if pair else "There is no equal-sized random and recent pair to compare here.")
-    cover = cover_series(s,"v4")
-    a,b = cover[0],cover[-1]
-    baseline = f" The historical route mean scored {s.route.rmse:.2f} minutes." if s.route else ""
-    templates = _read_json(ROOT / "media" / "narration.json")
-    return [line.format(comparison=model_comparison(s)[0], test_rows=s.test_rows, first=first, last=last, baseline=baseline,
-                        selection=selection, tail=fmt_pct(last.gt5_rate), a=a, b=b,
-                        acc_a=fmt_pct(a.accuracy,2), acc_b=fmt_pct(b.accuracy,2)) for line in templates]
-
-
-def write_slides(story: Story, out_dir: Path) -> list[Path]:
-    out_dir.mkdir(parents=True, exist_ok=True)
-    paths: list[Path] = []
-    for index, builder in enumerate(SLIDE_BUILDERS, start=1):
-        fig = builder(story)
-        path = out_dir / f"slide_{index:02d}.png"
-        fig.savefig(path, dpi=SLIDE_DPI, facecolor=BG)
-        plt.close(fig)
-        paths.append(path)
-    return paths
-
-
-# ---------------------------------------------------------------------------
-# Narration. The text is generated from the same Story object as the frames.
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--taxi-summary", type=Path, default=TAXI_SUMMARY_JSON)
     parser.add_argument("--overview", type=Path, default=OVERVIEW_PNG)
-    parser.add_argument("--slides-dir", type=Path, default=None,
-                        help="optional directory for preview slide PNGs")
-    parser.add_argument("--print-narration", action="store_true")
     args = parser.parse_args()
 
     story = load_story(args.taxi_summary)
     write_overview(story, args.overview)
-    if args.slides_dir is not None:
-        write_slides(story, args.slides_dir)
-    if args.print_narration:
-        for index, narration in enumerate(build_narrations(story), start=1):
-            print(f"[{index}] {narration}\n")
     print(f"wrote {args.overview}")
 
 

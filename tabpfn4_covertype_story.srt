@@ -1,146 +1,119 @@
 1
-00:00:00,000 --> 00:00:04,178
-A rider gets into a New York yellow cab and
-gives the driver a destination.
+00:00:00,250 --> 00:00:04,236
+You climb into a yellow cab in New
+York. How long will the ride take?
 
 2
-00:00:04,178 --> 00:00:06,077
-How many minutes until they arrive?
+00:00:04,236 --> 00:00:07,102
+At pickup, the driver knows the time and your
 
 3
-00:00:06,077 --> 00:00:11,170
-We estimate duration at pickup, when the
-origin, destination zone and pickup time are
+00:00:07,102 --> 00:00:09,968
+destination zone. We gave
+a model those same clues.
 
 4
-00:00:11,170 --> 00:00:11,534
-known.
+00:00:10,750 --> 00:00:15,106
+We started with a hundred thousand past
+trips, then gave the model a million.
 
 5
-00:00:11,534 --> 00:00:16,212
-We learn from earlier trips and score the
-estimates on 28,000 later pickups.
+00:00:15,106 --> 00:00:19,528
+With all 2,205,325 completed trips, root mean
 
 6
-00:00:16,212 --> 00:00:20,080
-The dates on screen are the test window, not
-the forecast horizon.
+00:00:19,528 --> 00:00:24,582
+squared error fell from 5.37 to 5.13 minutes.
 
 7
-00:00:20,580 --> 00:00:22,819
-Read the taxi chart from left to right.
+00:00:24,582 --> 00:00:28,921
+Every estimate was tested on the
+same 28,000 rides the following week.
 
 8
-00:00:22,819 --> 00:00:25,737
-Each point uses a different amount of trip
-history;
+00:00:29,708 --> 00:00:31,871
+Say a five-minute miss matters to you.
 
 9
-00:00:25,737 --> 00:00:27,357
-the test trips stay fixed.
+00:00:31,871 --> 00:00:36,215
+With the full history, 868
+rides moved inside that margin.
 
 10
-00:00:27,357 --> 00:00:28,417
-Lower is better.
+00:00:36,215 --> 00:00:38,610
+658 went the other way.
 
 11
-00:00:28,417 --> 00:00:38,464
-For Tab P F N four, root mean squared error
-was 5.37 minutes at 100,000 rows and 5.13 at
+00:00:38,610 --> 00:00:41,778
+That leaves 210 fewer misses across the week.
 
 12
-00:00:38,464 --> 00:00:38,993
-2,205,325.
+00:00:42,542 --> 00:00:45,496
+On frequently traveled
+routes, the extra history
 
 13
-00:00:38,993 --> 00:00:42,401
-Only random subsets and the full history
-belong on this curve.
+00:00:45,496 --> 00:00:49,293
+shaved just 2.7 seconds off
+the average absolute error.
 
 14
-00:00:42,401 --> 00:00:45,690
-The historical route mean scored 6.38
-minutes.
+00:00:49,293 --> 00:00:52,542
+On routes seen only one to nine times before,
 
 15
-00:00:46,190 --> 00:00:49,357
-History size and history selection are
-different questions.
+00:00:52,542 --> 00:00:55,430
+average error fell by 2.08 minutes per ride.
 
 16
-00:00:49,357 --> 00:00:55,952
-Using 100,000 trips in each case, the random
-subset scored 5.37 minutes RMSE.
+00:00:55,430 --> 00:00:58,481
+That second group contained 507 rides.
 
 17
-00:00:55,952 --> 00:00:58,960
-The most recent trips scored 6.03.
+00:00:59,250 --> 00:01:03,009
+We also timed two versions
+on the same million training
 
 18
-00:00:58,960 --> 00:01:02,167
-For a rider, average error is only part of
-the story.
+00:01:03,009 --> 00:01:06,392
+trips. Version four finished
+the batch in 34.8 seconds.
 
 19
-00:01:02,167 --> 00:01:08,415
-At the largest measured budget, the average
-absolute miss was 3.24 minutes, and 17.6% of
+00:01:06,392 --> 00:01:11,319
+Version three point five took 407
+seconds, with slightly higher error.
 
 20
-00:01:08,415 --> 00:01:11,330
-estimates missed by more than five minutes.
+00:01:11,319 --> 00:01:15,770
+Version four ran 11.7 times as
+fast and used twice the tokens.
 
 21
-00:01:11,830 --> 00:01:13,300
-Now change the task.
+00:01:16,542 --> 00:01:18,936
+We tried a different question in the forest.
 
 22
-00:01:13,300 --> 00:01:18,070
-On Covertype, the prediction is a forest
-cover class rather than a trip duration.
+00:01:18,936 --> 00:01:21,629
+Which of seven cover
+types grows on this plot?
 
 23
-00:01:18,070 --> 00:01:26,040
-On the same held-out examples, accuracy for
-version four went from 96.33% to 98.27%.
+00:01:21,629 --> 00:01:31,245
+With all 464,809 training examples,
+accuracy rose from 96.33% to 98.27%.
 
 24
-00:01:26,040 --> 00:01:31,110
-The corresponding hosted runs took 22.1 and
-53.5 seconds.
+00:01:31,245 --> 00:01:36,084
+That adds up to 2,261 fewer
+mistakes on the same test set.
 
 25
-00:01:31,110 --> 00:01:35,400
-Those are measured times, not a speedup
-inferred from a change in row count.
+00:01:36,875 --> 00:01:41,163
+Back in the cab, the biggest gain was
+on streets the model had rarely seen.
 
 26
-00:01:35,900 --> 00:01:42,554
-On the taxi test with 1,000,000 random
-training trips per model, version four
-scored
-
-27
-00:01:42,554 --> 00:01:49,208
-5.19 minutes RMSE in 34.8 seconds, versus
-5.23 minutes in 407.0 seconds for version
-
-28
-00:01:49,208 --> 00:01:50,634
-three point five.
-
-29
-00:01:50,634 --> 00:01:52,903
-Both runs are scored on the same holdout.
-
-30
-00:01:52,903 --> 00:01:54,718
-Error describes the predictions;
-
-31
-00:01:54,718 --> 00:01:57,441
-elapsed time describes these hosted runs.
-
-32
-00:01:57,441 --> 00:01:59,210
-One does not tell us the other.
+00:01:41,163 --> 00:01:45,127
+Before buying a longer history, ask
+which rides you want to get right.

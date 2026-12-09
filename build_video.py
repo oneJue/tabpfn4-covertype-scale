@@ -1,77 +1,160 @@
 #!/usr/bin/env python3
-"""Synthesize the narration and encode the short Day 1 explainer.
+"""Encode the Day 1 motion film, narration, sound design, subtitles, and QA.
 
-The script reads measured JSON through make_video.py, renders the overview and
-all slides, writes every intermediate file (AIFF, MP4 segments, extracted
-verification frames) to a system temporary directory, and leaves only the
-requested PNG, final MP4 and English SRT in the repository.
+The visual side is owned by ``motion_film.py`` and follows this contract::
 
-Run: python build_video.py (requires ffmpeg or imageio-ffmpeg, Pillow, numpy and matplotlib).
-Supply --audio-dir for prerecorded English WAVs; otherwise macOS say writes audio offline.
+    from motion_film import load_film, render_frame
+    film = load_film()                 # film.script is list[list[str]]
+    frame = render_frame(
+        film,
+        chapter_index,                 # zero-based
+        local_seconds,                 # seconds from this chapter's start
+        sentence_starts,               # chapter-relative, includes the head
+        chapter_seconds,               # frame-aligned chapter duration
+    )                                  # -> PIL RGB image, 1920x1080
+
+This script owns timing, per-sentence macOS ``say`` audio (or recorded chapter
+audio), lightweight original SFX, SRT generation, frame-accurate H.264/AAC
+encoding, verification, and atomic replacement of the requested outputs.
+
+Examples::
+
+    .venv/bin/python outputs/day1-tabpfn4-scale/build_video.py \
+        --output /tmp/day1.mp4 --timing-json /tmp/day1.timing.json
+
+    .venv/bin/python outputs/day1-tabpfn4-scale/build_video.py \
+        --audio-dir path/to/recorded --no-sfx --timing-json /tmp/day1.timing.json
+
+Recorded chapter audio may be named ``01.wav`` or ``voice_01.wav``. The
+sentence starts are then distributed proportionally over each recorded chapter.
+No network, account, or API is used.
 """
 
 from __future__ import annotations
 
 import argparse
+import bisect
+import json
 import math
+import os
 import re
-import subprocess
 import shutil
+import subprocess
 import tempfile
-import textwrap
+import wave
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable, Sequence
 
 import numpy as np
 from PIL import Image, ImageStat
 
-import make_video as mv
-
 ROOT = Path(__file__).resolve().parent
-FFMPEG = shutil.which("ffmpeg")
-if FFMPEG is None:
-    import imageio_ffmpeg
-    FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
-TAIL_PADDING = 0.50
+FPS = 24
+WIDTH = 1920
+HEIGHT = 1080
+SAMPLE_RATE = 48_000
+CHANNELS = 2
+SAMPLES_PER_FRAME = SAMPLE_RATE // FPS
+HEAD_SECONDS = 0.25
+TAIL_SECONDS = 0.50
+DEFAULT_MIN_SECONDS = 70.0
+DEFAULT_MAX_SECONDS = 125.0
 VOICE = "Samantha"
 RATE = 165
 
+FFMPEG: str | None = None
+_ACTIVE_FILM = None
+_ACTIVE_TIMELINE: "FilmTimeline | None" = None
+_RENDER_FRAME: Callable[..., Image.Image] | None = None
 
-def run(cmd: list[str], *, capture: bool = True) -> subprocess.CompletedProcess:
-    result = subprocess.run(cmd, capture_output=capture, text=True)
+
+# ---------------------------------------------------------------------------
+# Process and media helpers
+
+
+def _run(cmd: Sequence[str], *, binary: bool = False) -> subprocess.CompletedProcess:
+    result = subprocess.run(cmd, capture_output=True, text=not binary)
     if result.returncode != 0:
-        stderr = (result.stderr or "").strip()
-        raise RuntimeError(f"command failed ({result.returncode}): {' '.join(cmd)}\n{stderr[-4000:]}")
+        if binary:
+            stderr = (result.stderr or b"").decode("utf-8", "replace")
+        else:
+            stderr = result.stderr or ""
+        raise RuntimeError(
+            f"command failed ({result.returncode}): {' '.join(map(str, cmd))}\n"
+            f"{stderr.strip()[-6000:]}"
+        )
     return result
 
 
-def media_probe(path: Path) -> dict:
+def _resolve_ffmpeg(explicit: Path | None = None) -> str:
+    candidates: list[str] = []
+    if explicit:
+        candidates.append(str(explicit.expanduser()))
+    if os.environ.get("FFMPEG"):
+        candidates.append(os.environ["FFMPEG"])
+    system = shutil.which("ffmpeg")
+    if system:
+        candidates.append(system)
+
+    if not candidates:
+        try:
+            import imageio_ffmpeg
+
+            candidates.append(imageio_ffmpeg.get_ffmpeg_exe())
+        except ImportError as exc:
+            raise RuntimeError(
+                "ffmpeg was not found; provide --ffmpeg or install imageio-ffmpeg"
+            ) from exc
+
+    for candidate in candidates:
+        path = shutil.which(candidate) if not Path(candidate).is_file() else candidate
+        if not path:
+            continue
+        try:
+            probe = subprocess.run(
+                [path, "-version"], capture_output=True, text=True, timeout=10
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            continue
+        if probe.returncode == 0:
+            return str(path)
+    raise RuntimeError("no working ffmpeg executable was found")
+
+
+def _probe(path: Path) -> dict:
+    assert FFMPEG is not None
     result = subprocess.run(
         [FFMPEG, "-hide_banner", "-i", str(path)],
         capture_output=True,
         text=True,
     )
     text = result.stderr
-    duration_match = re.search(r"Duration:\s*(\d+):(\d+):(\d+\.\d+)", text)
+    duration_match = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", text)
     if not duration_match:
-        raise RuntimeError(f"cannot read duration from {path}")
+        raise RuntimeError(f"cannot read media duration from {path}")
     hours, minutes, seconds = duration_match.groups()
     duration = int(hours) * 3600 + int(minutes) * 60 + float(seconds)
-    video_match = re.search(r"Stream #\S+.*?: Video: ([^,\n]+).*?(\d{3,4})x(\d{3,4})", text)
-    audio_match = re.search(r"Stream #\S+.*?: Audio: ([^,\n]+)", text)
+
+    video_match = re.search(
+        r"Stream #\S+.*?: Video:\s*([^,\s]+).*?(\d{2,5})x(\d{2,5})",
+        text,
+    )
+    audio_match = re.search(r"Stream #\S+.*?: Audio:\s*([^,\s]+)", text)
+    fps_match = re.search(r"Stream #\S+.*?: Video:.*?(\d+(?:\.\d+)?)\s+fps", text)
     return {
         "duration": duration,
         "video_codec": video_match.group(1) if video_match else None,
         "width": int(video_match.group(2)) if video_match else None,
         "height": int(video_match.group(3)) if video_match else None,
+        "fps": float(fps_match.group(1)) if fps_match else None,
         "audio_codec": audio_match.group(1) if audio_match else None,
     }
 
 
-def audio_duration(path: Path) -> float:
-    return media_probe(path)["duration"]
-
-
-def audio_levels(path: Path) -> tuple[float, float]:
+def _decode_audio(path: Path) -> np.ndarray:
+    """Decode any ffmpeg-readable audio file to float32 stereo at 48 kHz."""
+    assert FFMPEG is not None
     result = subprocess.run(
         [
             FFMPEG,
@@ -80,6 +163,735 @@ def audio_levels(path: Path) -> tuple[float, float]:
             "-i",
             str(path),
             "-vn",
+            "-ac",
+            str(CHANNELS),
+            "-ar",
+            str(SAMPLE_RATE),
+            "-f",
+            "f32le",
+            "-acodec",
+            "pcm_f32le",
+            "pipe:1",
+        ],
+        capture_output=True,
+    )
+    if result.returncode != 0:
+        stderr = (result.stderr or b"").decode("utf-8", "replace")
+        raise RuntimeError(f"cannot decode audio {path}:\n{stderr[-6000:]}")
+    raw = result.stdout
+    usable = len(raw) - (len(raw) % (4 * CHANNELS))
+    if usable <= 0:
+        raise RuntimeError(f"decoded audio is empty: {path}")
+    samples = np.frombuffer(raw[:usable], dtype="<f4").reshape(-1, CHANNELS).copy()
+    return samples
+
+
+def _audio_levels(samples: np.ndarray) -> tuple[float, float]:
+    if samples.size == 0:
+        return 0.0, 0.0
+    rms = float(np.sqrt(np.mean(np.square(samples, dtype=np.float64))))
+    peak = float(np.max(np.abs(samples)))
+    return rms, peak
+
+
+def _synthesize_voice(text: str, path: Path, voice: str, rate: int) -> None:
+    if not shutil.which("say"):
+        raise RuntimeError(
+            "macOS say is unavailable; provide --audio-dir with 01.wav/voice_01.wav"
+        )
+    result = subprocess.run(
+        ["say", "-v", voice, "-r", str(rate), "-o", str(path), text],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(
+            (result.stderr or "").strip() or f"say failed for sentence: {text!r}"
+        )
+
+
+# ---------------------------------------------------------------------------
+# Timing and frame sequence
+
+
+@dataclass(frozen=True)
+class ChapterTiming:
+    index: int
+    start: float
+    frames: int
+    sentence_starts: tuple[float, ...]
+    sentence_ends: tuple[float, ...]
+    sentences: tuple[str, ...]
+    recorded: bool
+
+    @property
+    def duration(self) -> float:
+        return self.frames / FPS
+
+
+@dataclass(frozen=True)
+class FilmTimeline:
+    chapters: tuple[ChapterTiming, ...]
+    total_frames: int
+
+    @property
+    def total_seconds(self) -> float:
+        return self.total_frames / FPS
+
+    @property
+    def start_times(self) -> tuple[float, ...]:
+        return tuple(chapter.start for chapter in self.chapters)
+
+
+def _validate_frame(frame) -> Image.Image:
+    if not isinstance(frame, Image.Image):
+        raise TypeError(
+            "render_frame must return a PIL.Image.Image, "
+            f"got {type(frame).__name__}"
+        )
+    if frame.size != (WIDTH, HEIGHT):
+        raise ValueError(
+            f"render_frame returned {frame.size[0]}x{frame.size[1]}; "
+            f"expected {WIDTH}x{HEIGHT}"
+        )
+    if frame.mode != "RGB":
+        frame = frame.convert("RGB")
+    return frame
+
+
+def sequence(t: float) -> Image.Image:
+    """Render the global film frame at time ``t`` (seconds).
+
+    The function is intentionally minimal: chapter lookup, frame-local time,
+    and delegation to ``motion_film.render_frame``. Visual transitions at the
+    end of a chapter are implemented by the film module, not here.
+    """
+    if _ACTIVE_FILM is None or _ACTIVE_TIMELINE is None or _RENDER_FRAME is None:
+        raise RuntimeError("sequence() is not configured; call _activate_sequence first")
+    if not math.isfinite(float(t)):
+        raise ValueError("sequence() time must be finite")
+    t = float(t)
+    if t < 0.0:
+        t = 0.0
+    if t >= _ACTIVE_TIMELINE.total_seconds:
+        t = max(0.0, _ACTIVE_TIMELINE.total_seconds - 1.0 / FPS)
+
+    starts = _ACTIVE_TIMELINE.start_times
+    index = bisect.bisect_right(starts, t + 1e-12) - 1
+    index = max(0, min(index, len(_ACTIVE_TIMELINE.chapters) - 1))
+    chapter = _ACTIVE_TIMELINE.chapters[index]
+    local_seconds = max(0.0, min(t - chapter.start, chapter.duration))
+    return _validate_frame(
+        _RENDER_FRAME(
+            _ACTIVE_FILM,
+            chapter.index,
+            local_seconds,
+            list(chapter.sentence_starts),
+            chapter.duration,
+        )
+    )
+
+
+def _activate_sequence(
+    film,
+    timeline: FilmTimeline,
+    render_frame: Callable[..., Image.Image],
+) -> None:
+    global _ACTIVE_FILM, _ACTIVE_TIMELINE, _RENDER_FRAME
+    _ACTIVE_FILM = film
+    _ACTIVE_TIMELINE = timeline
+    _RENDER_FRAME = render_frame
+
+
+# ---------------------------------------------------------------------------
+# Narration timing
+
+
+def _validate_script(film) -> tuple[tuple[str, ...], ...]:
+    script = getattr(film, "script", None)
+    if not isinstance(script, (list, tuple)) or not script:
+        raise ValueError("film.script must be a non-empty list[list[str]]")
+    chapters: list[tuple[str, ...]] = []
+    for chapter_index, chapter in enumerate(script):
+        if not isinstance(chapter, (list, tuple)) or not chapter:
+            raise ValueError(f"film.script[{chapter_index}] must be a non-empty list[str]")
+        sentences: list[str] = []
+        for sentence_index, sentence in enumerate(chapter):
+            if not isinstance(sentence, str) or not sentence.strip():
+                raise ValueError(
+                    f"film.script[{chapter_index}][{sentence_index}] "
+                    "must be a non-empty string"
+                )
+            sentences.append(" ".join(sentence.split()))
+        chapters.append(tuple(sentences))
+    return tuple(chapters)
+
+
+def _recorded_path(audio_dir: Path, chapter_index: int) -> Path:
+    number = chapter_index + 1
+    for name in (f"{number:02d}.wav", f"voice_{number:02d}.wav"):
+        candidate = audio_dir / name
+        if candidate.is_file():
+            return candidate
+    raise FileNotFoundError(
+        f"missing recorded chapter {number:02d}: expected "
+        f"{audio_dir / f'{number:02d}.wav'} or "
+        f"{audio_dir / f'voice_{number:02d}.wav'}"
+    )
+
+
+def _sentence_weights(sentences: Sequence[str]) -> list[float]:
+    weights: list[float] = []
+    for sentence in sentences:
+        words = re.findall(r"[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*", sentence)
+        clauses = len(re.findall(r"[,;:]", sentence))
+        weights.append(float(max(1, len(words))) + 0.35 * clauses)
+    return weights
+
+
+def _proportional_spans(
+    sentences: Sequence[str], speech_seconds: float, head_seconds: float
+) -> tuple[tuple[float, ...], tuple[float, ...]]:
+    weights = _sentence_weights(sentences)
+    total_weight = sum(weights)
+    starts: list[float] = []
+    ends: list[float] = []
+    for index, weight in enumerate(weights):
+        start = head_seconds + speech_seconds * sum(weights[:index]) / total_weight
+        end = head_seconds + speech_seconds * sum(weights[: index + 1]) / total_weight
+        starts.append(start)
+        ends.append(end)
+    return tuple(starts), tuple(ends)
+
+
+def _build_timeline(
+    film,
+    temp: Path,
+    *,
+    audio_dir: Path | None,
+    voice: str,
+    rate: int,
+) -> tuple[FilmTimeline, np.ndarray]:
+    script = _validate_script(film)
+    head_samples = int(round(HEAD_SECONDS * SAMPLE_RATE))
+    tail_samples = int(round(TAIL_SECONDS * SAMPLE_RATE))
+    chapters: list[ChapterTiming] = []
+    chapter_audio: list[np.ndarray] = []
+    start_frame = 0
+
+    for chapter_index, sentences in enumerate(script):
+        recorded = audio_dir is not None
+        if recorded:
+            source = _recorded_path(audio_dir, chapter_index)
+            speech = _decode_audio(source)
+            speech_seconds = len(speech) / SAMPLE_RATE
+            starts, ends = _proportional_spans(sentences, speech_seconds, HEAD_SECONDS)
+        else:
+            parts: list[np.ndarray] = []
+            durations: list[float] = []
+            for sentence_index, sentence in enumerate(sentences):
+                say_path = temp / f"say_{chapter_index + 1:02d}_{sentence_index + 1:02d}.aiff"
+                _synthesize_voice(sentence, say_path, voice, rate)
+                part = _decode_audio(say_path)
+                if len(part) == 0:
+                    raise RuntimeError(f"empty audio for sentence {sentence!r}")
+                parts.append(part)
+                durations.append(len(part) / SAMPLE_RATE)
+            speech = np.concatenate(parts, axis=0)
+            speech_seconds = len(speech) / SAMPLE_RATE
+            starts_list: list[float] = []
+            ends_list: list[float] = []
+            cursor = HEAD_SECONDS
+            for duration in durations:
+                starts_list.append(cursor)
+                cursor += duration
+                ends_list.append(cursor)
+            starts, ends = tuple(starts_list), tuple(ends_list)
+
+        raw_samples = head_samples + len(speech) + tail_samples
+        frames = max(1, math.ceil(raw_samples / SAMPLES_PER_FRAME))
+        chapter_samples = frames * SAMPLES_PER_FRAME
+        padded = np.zeros((chapter_samples, CHANNELS), dtype=np.float32)
+        speech_end = head_samples + len(speech)
+        padded[head_samples:speech_end] = speech
+        chapter_audio.append(padded)
+
+        chapter_seconds = frames / FPS
+        if any(start < 0.0 or start >= chapter_seconds for start in starts):
+            raise RuntimeError(
+                f"chapter {chapter_index + 1}: sentence start outside chapter duration"
+            )
+        if any(end > chapter_seconds + 1e-9 for end in ends):
+            raise RuntimeError(
+                f"chapter {chapter_index + 1}: narration exceeds chapter duration"
+            )
+        chapters.append(
+            ChapterTiming(
+                index=chapter_index,
+                start=start_frame / FPS,
+                frames=frames,
+                sentence_starts=starts,
+                sentence_ends=ends,
+                sentences=sentences,
+                recorded=recorded,
+            )
+        )
+        start_frame += frames
+
+    timeline = FilmTimeline(chapters=tuple(chapters), total_frames=start_frame)
+    soundtrack = np.concatenate(chapter_audio, axis=0)
+    expected = timeline.total_frames * SAMPLES_PER_FRAME
+    if len(soundtrack) != expected:
+        raise RuntimeError(
+            f"audio/video sample mismatch: {len(soundtrack)} != {expected}"
+        )
+    return timeline, soundtrack
+
+
+# ---------------------------------------------------------------------------
+# Lightweight original sound design
+
+
+def _normalise_peak(waveform: np.ndarray, peak: float = 1.0) -> np.ndarray:
+    current = float(np.max(np.abs(waveform))) if waveform.size else 0.0
+    if current <= 1e-12:
+        return waveform
+    return waveform * (peak / current)
+
+
+def _meter_click(rng: np.random.Generator) -> np.ndarray:
+    seconds = 0.040
+    count = int(seconds * SAMPLE_RATE)
+    t = np.arange(count, dtype=np.float64) / SAMPLE_RATE
+    env = np.exp(-t / 0.006)
+    tone = (
+        np.sin(2.0 * np.pi * 1450.0 * t)
+        + 0.38 * np.sin(2.0 * np.pi * 2420.0 * t + 0.4)
+    ) * env
+    transient = rng.normal(0.0, 1.0, count) * np.exp(-t / 0.0018) * 0.18
+    return _normalise_peak((tone + transient).astype(np.float32), 0.85)
+
+
+def _ticket_turn(rng: np.random.Generator) -> np.ndarray:
+    seconds = 0.170
+    count = int(seconds * SAMPLE_RATE)
+    t = np.arange(count, dtype=np.float64) / SAMPLE_RATE
+    noise = rng.normal(0.0, 1.0, count)
+    # Crude high-pass difference to keep the event airy and paper-like.
+    noise = np.diff(noise, prepend=noise[0])
+    env = (
+        0.80 * np.exp(-((t - 0.055) / 0.040) ** 2)
+        + 0.35 * np.exp(-((t - 0.120) / 0.030) ** 2)
+    )
+    flutter = 0.72 + 0.28 * np.sin(2.0 * np.pi * 19.0 * t + 0.7)
+    return _normalise_peak((noise * env * flutter).astype(np.float32), 0.80)
+
+
+def _add_stereo_event(
+    track: np.ndarray,
+    start_sample: int,
+    waveform: np.ndarray,
+    gain: float,
+    *,
+    left: float = 1.0,
+    right: float = 1.0,
+) -> None:
+    if start_sample < 0 or start_sample >= len(track):
+        return
+    end = min(len(track), start_sample + len(waveform))
+    length = end - start_sample
+    if length <= 0:
+        return
+    track[start_sample:end, 0] += waveform[:length] * gain * left
+    track[start_sample:end, 1] += waveform[:length] * gain * right
+
+
+def _build_sfx(timeline: FilmTimeline, temp: Path) -> np.ndarray:
+    """Make sparse, original cue hits; no continuous bed is used."""
+    total_samples = timeline.total_frames * SAMPLES_PER_FRAME
+    sfx = np.zeros((total_samples, CHANNELS), dtype=np.float32)
+    rng = np.random.default_rng(20261209)
+    click = _meter_click(rng)
+    turn = _ticket_turn(rng)
+
+    for chapter in timeline.chapters:
+        chapter_sample = int(round(chapter.start * SAMPLE_RATE))
+        # A short paper/ticket gesture marks each chapter break.
+        _add_stereo_event(
+            sfx,
+            chapter_sample + int(0.015 * SAMPLE_RATE),
+            turn,
+            gain=0.032 if chapter.index else 0.024,
+            left=0.90 + 0.05 * (chapter.index % 2),
+            right=1.05 - 0.05 * (chapter.index % 2),
+        )
+        # Small mechanical ticks land on subsequent sentences only.
+        for sentence_start in chapter.sentence_starts[1:]:
+            sample = chapter_sample + int(round(sentence_start * SAMPLE_RATE))
+            _add_stereo_event(
+                sfx,
+                sample,
+                click,
+                gain=0.021,
+                left=1.0,
+                right=0.92,
+            )
+    return sfx
+
+
+def _write_wav(path: Path, samples: np.ndarray) -> None:
+    if samples.ndim != 2 or samples.shape[1] != CHANNELS:
+        raise ValueError("soundtrack must be stereo")
+    clipped = np.clip(samples, -1.0, 1.0)
+    pcm = np.round(clipped * 32767.0).astype("<i2")
+    with wave.open(str(path), "wb") as handle:
+        handle.setnchannels(CHANNELS)
+        handle.setsampwidth(2)
+        handle.setframerate(SAMPLE_RATE)
+        handle.writeframes(pcm.tobytes())
+
+
+def _mix_soundtrack(
+    timeline: FilmTimeline, voice_track: np.ndarray, temp: Path, *, use_sfx: bool
+) -> Path:
+    mixed = voice_track.copy()
+    if use_sfx:
+        mixed += _build_sfx(timeline, temp)
+    peak = float(np.max(np.abs(mixed))) if mixed.size else 0.0
+    if peak > 0.96:
+        mixed *= 0.96 / peak
+    output = temp / "soundtrack.wav"
+    _write_wav(output, mixed)
+    return output
+
+
+# ---------------------------------------------------------------------------
+# Subtitles
+
+
+@dataclass(frozen=True)
+class Cue:
+    start: float
+    end: float
+    text: str
+
+
+MAX_CUE_CHARS = 86
+MAX_LINE_CHARS = 45
+
+
+def _cue_count(words: Sequence[str]) -> int:
+    count = len(words)
+    if count <= 3:
+        return 1
+    chars = sum(len(word) + 1 for word in words)
+    desired = max(1, math.ceil(chars / MAX_CUE_CHARS), math.ceil(count / 18))
+    return max(1, min(desired, count // 2))
+
+
+def _partition_words(words: Sequence[str], parts: int) -> list[list[str]]:
+    """Balance caption chunks by characters while keeping >=2 words each."""
+    count = len(words)
+    if parts <= 1 or count < 4:
+        return [list(words)]
+    parts = max(1, min(parts, count // 2))
+    weights = [len(word) + 1 for word in words]
+    prefix = [0]
+    for weight in weights:
+        prefix.append(prefix[-1] + weight)
+
+    # dp[g][i] = (largest group, sum of squared groups) for words[:i], g groups.
+    dp: list[list[tuple[int, int] | None]] = [
+        [None] * (count + 1) for _ in range(parts + 1)
+    ]
+    split_at: list[list[int | None]] = [
+        [None] * (count + 1) for _ in range(parts + 1)
+    ]
+    for end in range(2, count + 1):
+        dp[1][end] = (prefix[end], prefix[end] ** 2)
+        split_at[1][end] = 0
+    for groups in range(2, parts + 1):
+        for end in range(groups * 2, count + 1):
+            best: tuple[int, int] | None = None
+            best_start: int | None = None
+            for start in range((groups - 1) * 2, end - 1):
+                previous = dp[groups - 1][start]
+                if previous is None:
+                    continue
+                group_size = prefix[end] - prefix[start]
+                candidate = (
+                    max(previous[0], group_size),
+                    previous[1] + group_size * group_size,
+                )
+                if best is None or candidate < best:
+                    best = candidate
+                    best_start = start
+            dp[groups][end] = best
+            split_at[groups][end] = best_start
+
+    if dp[parts][count] is None:
+        return [list(words)]
+    bounds: list[int] = [count]
+    end = count
+    for groups in range(parts, 0, -1):
+        start = split_at[groups][end]
+        if start is None:
+            return [list(words)]
+        bounds.append(start)
+        end = start
+    bounds.reverse()
+    return [
+        list(words[bounds[index] : bounds[index + 1]])
+        for index in range(parts)
+    ]
+
+
+def _wrap_caption(words: Sequence[str]) -> str:
+    text = " ".join(words)
+    if len(text) <= MAX_LINE_CHARS or len(words) < 4:
+        return text
+    candidates = range(2, len(words) - 1)
+    split = min(
+        candidates,
+        key=lambda index: (
+            max(
+                len(" ".join(words[:index])),
+                len(" ".join(words[index:])),
+            ),
+            abs(
+                len(" ".join(words[:index]))
+                - len(" ".join(words[index:]))
+            ),
+        ),
+    )
+    return " ".join(words[:split]) + "\n" + " ".join(words[split:])
+
+
+def _build_cues(timeline: FilmTimeline) -> list[Cue]:
+    cues: list[Cue] = []
+    for chapter in timeline.chapters:
+        for sentence, sentence_start, sentence_end in zip(
+            chapter.sentences, chapter.sentence_starts, chapter.sentence_ends
+        ):
+            start = chapter.start + sentence_start
+            end = chapter.start + sentence_end
+            words = sentence.split()
+            chunks = _partition_words(words, _cue_count(words))
+            weights = [max(1, len(chunk)) for chunk in chunks]
+            total_weight = sum(weights)
+            sentence_duration = max(0.0, end - start)
+            cursor = start
+            for chunk_index, (chunk, weight) in enumerate(zip(chunks, weights)):
+                cue_end = start + sentence_duration * sum(weights[: chunk_index + 1]) / total_weight
+                if cue_end <= cursor:  # survive pathological 0-duration sentences
+                    cue_end = cursor + 1e-3
+                cues.append(Cue(cursor, cue_end, _wrap_caption(chunk)))
+                cursor = cue_end
+    return cues
+
+
+def _srt_stamp(seconds: float) -> str:
+    milliseconds = max(0, int(round(seconds * 1000)))
+    sec, milliseconds = divmod(milliseconds, 1000)
+    minutes, sec = divmod(sec, 60)
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours:02d}:{minutes:02d}:{sec:02d},{milliseconds:03d}"
+
+
+def _validate_cues(cues: Sequence[Cue], total_seconds: float) -> None:
+    if not cues:
+        raise RuntimeError("no subtitle cues were generated")
+    previous_end = -1.0
+    for index, cue in enumerate(cues, start=1):
+        if not (0.0 <= cue.start < cue.end <= total_seconds + 1e-6):
+            raise RuntimeError(
+                f"invalid subtitle timing at cue {index}: "
+                f"{cue.start:.3f}-{cue.end:.3f}s"
+            )
+        if cue.start < previous_end - 1e-6:
+            raise RuntimeError(
+                f"subtitle cues overlap or are out of order at cue {index}: "
+                f"start={cue.start:.3f}s, previous_end={previous_end:.3f}s"
+            )
+        previous_end = cue.end
+        lines = cue.text.splitlines()
+        if not lines or any(not line.strip() for line in lines):
+            raise RuntimeError(f"empty subtitle text at cue {index}")
+        words = cue.text.split()
+        if len(words) < 2 and len(lines) > 1:
+            raise RuntimeError(f"orphan-word subtitle at cue {index}: {cue.text!r}")
+        if len(words) >= 4 and any(len(line.split()) < 2 for line in lines):
+            raise RuntimeError(f"orphan-word line at cue {index}: {cue.text!r}")
+
+
+def _write_srt(path: Path, cues: Sequence[Cue]) -> None:
+    blocks = [
+        f"{index}\n{_srt_stamp(cue.start)} --> {_srt_stamp(cue.end)}\n{cue.text}"
+        for index, cue in enumerate(cues, start=1)
+    ]
+    path.write_text("\n\n".join(blocks) + "\n", encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
+# Encoding and verification
+
+
+def _encode(timeline: FilmTimeline, soundtrack: Path, output: Path) -> None:
+    assert FFMPEG is not None
+    if _ACTIVE_TIMELINE is None:
+        raise RuntimeError("sequence is not active")
+    total_seconds = timeline.total_seconds
+    command = [
+        FFMPEG,
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-nostdin",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "rgb24",
+        "-s:v",
+        f"{WIDTH}x{HEIGHT}",
+        "-r",
+        str(FPS),
+        "-i",
+        "pipe:0",
+        "-i",
+        str(soundtrack),
+        "-map",
+        "0:v:0",
+        "-map",
+        "1:a:0",
+        "-frames:v",
+        str(timeline.total_frames),
+        "-c:v",
+        "libx264",
+        "-preset",
+        "slow",
+        "-crf",
+        "26",
+        "-profile:v",
+        "high",
+        "-level",
+        "4.1",
+        "-pix_fmt",
+        "yuv420p",
+        "-r",
+        str(FPS),
+        "-g",
+        str(FPS * 2),
+        "-c:a",
+        "aac",
+        "-b:a",
+        "128k",
+        "-ar",
+        str(SAMPLE_RATE),
+        "-ac",
+        str(CHANNELS),
+        "-t",
+        f"{total_seconds:.9f}",
+        "-movflags",
+        "+faststart",
+        "-map_metadata",
+        "-1",
+        str(output),
+    ]
+    process = subprocess.Popen(
+        command,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+    )
+    assert process.stdin is not None
+    try:
+        for frame_index in range(timeline.total_frames):
+            frame = sequence(frame_index / FPS)
+            process.stdin.write(frame.tobytes())
+        process.stdin.close()
+    except BaseException:
+        if process.poll() is None:
+            process.kill()
+        try:
+            if process.stdin and not process.stdin.closed:
+                process.stdin.close()
+        except OSError:
+            pass
+        process.wait()
+        raise
+    stderr = (process.stderr.read() if process.stderr else b"").decode(
+        "utf-8", "replace"
+    )
+    return_code = process.wait()
+    if return_code != 0:
+        raise RuntimeError(f"ffmpeg encode failed ({return_code}):\n{stderr[-6000:]}")
+
+
+def _mp4_atom_order(path: Path) -> list[tuple[str, int]]:
+    """Return top-level MP4 atoms up to moov and mdat."""
+    found: list[tuple[str, int]] = []
+    size = path.stat().st_size
+    with path.open("rb") as handle:
+        offset = 0
+        while offset + 8 <= size:
+            handle.seek(offset)
+            header = handle.read(8)
+            if len(header) < 8:
+                break
+            atom_size = int.from_bytes(header[:4], "big")
+            atom_type = header[4:8].decode("latin-1")
+            if atom_size == 1:
+                extended = handle.read(8)
+                if len(extended) < 8:
+                    break
+                atom_size = int.from_bytes(extended, "big")
+            if atom_size < 8:
+                break
+            if atom_type in {"moov", "mdat"}:
+                found.append((atom_type, offset))
+                if {kind for kind, _ in found} >= {"moov", "mdat"}:
+                    break
+            offset += atom_size
+    return found
+
+
+def _count_video_frames(path: Path) -> int:
+    assert FFMPEG is not None
+    result = subprocess.run(
+        [
+            FFMPEG,
+            "-hide_banner",
+            "-i",
+            str(path),
+            "-map",
+            "0:v:0",
+            "-f",
+            "null",
+            "-",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"video decode failed:\n{(result.stderr or '')[-6000:]}")
+    matches = re.findall(r"frame=\s*(\d+)", result.stderr)
+    if not matches:
+        raise RuntimeError("could not count decoded video frames")
+    return int(matches[-1])
+
+
+def _verify_audio(video: Path) -> tuple[float, float]:
+    assert FFMPEG is not None
+    result = subprocess.run(
+        [
+            FFMPEG,
+            "-v",
+            "error",
+            "-i",
+            str(video),
+            "-map",
+            "0:a:0",
             "-ac",
             "1",
             "-ar",
@@ -91,304 +903,275 @@ def audio_levels(path: Path) -> tuple[float, float]:
         capture_output=True,
     )
     if result.returncode != 0:
-        raise RuntimeError((result.stderr or b"").decode("utf-8", "replace")[-4000:])
+        raise RuntimeError(
+            "audio decode failed:\n"
+            + (result.stderr or b"").decode("utf-8", "replace")[-6000:]
+        )
     raw = result.stdout
     if len(raw) < 2:
-        raise RuntimeError(f"decoded audio is empty: {path}")
-    samples = np.frombuffer(raw[: len(raw) - (len(raw) % 2)], dtype="<i2").astype(np.float64) / 32768.0
+        raise RuntimeError("decoded final audio is empty")
+    samples = (
+        np.frombuffer(raw[: len(raw) - (len(raw) % 2)], dtype="<i2").astype(np.float64)
+        / 32768.0
+    )
     return float(np.sqrt(np.mean(samples * samples))), float(np.max(np.abs(samples)))
 
 
-def synthesize_voice(text: str, path: Path) -> None:
-    # say -o writes to a file and never takes over the foreground audio session.
-    result = subprocess.run(
-        ["say", "-v", VOICE, "-r", str(RATE), "-o", str(path), text],
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode != 0:
-        raise RuntimeError((result.stderr or "").strip() or "say failed")
-
-
-def subtitle_cues(text):
-    # Pause at sentence/clause boundaries; never split a decimal or a thousands separator.
-    return [chunk for sentence in re.split(r"(?<=[.!?;])\s+", text)
-            for chunk in textwrap.wrap(sentence, width=88, break_long_words=False,
-                                       break_on_hyphens=False)]
-
-
-def narrated_chapter(text, target):
-    # Record complete sentences for natural prosody. Their decoded durations anchor the captions.
-    sentences = re.split(r"(?<=[.!?])\s+", text)
-    spans, paths = [], []
-    for i, sentence in enumerate(sentences):
-        part = target.with_name(f"{target.stem}_{i}.aiff")
-        synthesize_voice(sentence, part)
-        paths.append(part)
-        spans.append((sentence, audio_duration(part)))
-    manifest = target.with_suffix(".txt")
-    manifest.write_text("".join(f"file '{p.name}'\n" for p in paths))
-    run([FFMPEG, "-y", "-f", "concat", "-safe", "0", "-i", str(manifest), "-c", "copy", str(target)])
-    return spans
-
-
-def caption_block(spans, start, total):
-    cursor = start
-    out = []
-    time_scale = total / sum(d for _, d in spans)
-    for sentence, duration in spans:
-        parts = subtitle_cues(sentence)
-        words = sum(len(p.split()) for p in parts)
-        for part in parts:
-            end = cursor + time_scale * duration * len(part.split()) / words
-            out.append((cursor, end, textwrap.fill(part, 44, break_long_words=False, break_on_hyphens=False)))
-            cursor = end
-    return out
-
-
-def write_srt(path, cues):
-    def stamp(t):
-        sec, ms = divmod(round(t * 1000), 1000)
-        mins, sec = divmod(sec, 60)
-        hrs, mins = divmod(mins, 60)
-        return f"{hrs:02}:{mins:02}:{sec:02},{ms:03}"
-    path.write_text("\n\n".join(f"{i}\n{stamp(a)} --> {stamp(b)}\n{text}"
-                                for i, (a,b,text) in enumerate(cues, 1)) + "\n", encoding="utf-8")
-
-
-def encode_segment(slide: Path, voice: Path, output: Path, duration: float) -> None:
-    total = duration + TAIL_PADDING
-    fade_out = max(0.0, total - 0.30)
-    video_filter = (
-        "[0:v]scale=1920:1080:flags=lanczos,setsar=1,"
-        "fade=t=in:st=0:d=0.25,"
-        f"fade=t=out:st={fade_out:.3f}:d=0.30,"
-        "format=yuv420p[v]"
-    )
-    audio_filter = "[1:a]apad=pad_dur=0.50[a]"
-    run(
-        [
-            FFMPEG,
-            "-y",
-            "-loop",
-            "1",
-            "-framerate",
-            "30",
-            "-i",
-            str(slide),
-            "-i",
-            str(voice),
-            "-filter_complex",
-            f"{video_filter};{audio_filter}",
-            "-map",
-            "[v]",
-            "-map",
-            "[a]",
-            "-t",
-            f"{total:.3f}",
-            "-r",
-            "30",
-            "-c:v",
-            "libx264",
-            "-preset",
-            "medium",
-            "-crf",
-            "19",
-            "-profile:v",
-            "high",
-            "-level",
-            "4.0",
-            "-pix_fmt",
-            "yuv420p",
-            "-c:a",
-            "aac",
-            "-b:a",
-            "160k",
-            "-ar",
-            "48000",
-            "-ac",
-            "2",
-            "-movflags",
-            "+faststart",
-            str(output),
-        ]
-    )
-
-
-def concat_segments(segments: list[Path], output: Path) -> None:
-    concat_file = segments[0].parent / "concat.txt"
-    concat_file.write_text(
-        "".join(f"file '{segment.name}'\n" for segment in segments),
-        encoding="utf-8",
-    )
-    output.parent.mkdir(parents=True, exist_ok=True)
-    run(
-        [
-            FFMPEG,
-            "-y",
-            "-f",
-            "concat",
-            "-safe",
-            "0",
-            "-i",
-            str(concat_file),
-            "-c:v",
-            "libx264",
-            "-preset",
-            "medium",
-            "-crf",
-            "19",
-            "-profile:v",
-            "high",
-            "-level",
-            "4.0",
-            "-pix_fmt",
-            "yuv420p",
-            "-c:a",
-            "aac",
-            "-b:a",
-            "160k",
-            "-ar",
-            "48000",
-            "-ac",
-            "2",
-            "-movflags",
-            "+faststart",
-            str(output),
-        ]
-    )
-
-
-def verify_final(output: Path, durations: list[float], verification_dir: Path) -> None:
-    expected_duration = sum(durations)
-    if not output.is_file() or output.stat().st_size < 500_000:
-        raise RuntimeError(f"final MP4 is missing or implausibly small: {output}")
-    probe = media_probe(output)
+def _verify_final(
+    video: Path,
+    timeline: FilmTimeline,
+    *,
+    min_seconds: float,
+    max_seconds: float,
+    verify_dir: Path,
+) -> None:
+    if not video.is_file() or video.stat().st_size < 20_000:
+        raise RuntimeError(f"final MP4 is missing or implausibly small: {video}")
+    probe = _probe(video)
     if not (probe["video_codec"] or "").startswith("h264"):
         raise RuntimeError(f"expected H.264 video, got {probe['video_codec']!r}")
-    if (probe["width"], probe["height"]) != (1920, 1080):
-        raise RuntimeError(f"expected 1920x1080, got {probe['width']}x{probe['height']}")
-    if probe["audio_codec"] is None:
-        raise RuntimeError("final MP4 has no audio stream")
-    if abs(probe["duration"] - expected_duration) > 2.0:
+    if (probe["width"], probe["height"]) != (WIDTH, HEIGHT):
         raise RuntimeError(
-            f"duration mismatch: expected {expected_duration:.2f}s, got {probe['duration']:.2f}s"
+            f"expected {WIDTH}x{HEIGHT}, got {probe['width']}x{probe['height']}"
         )
-    if not (100.0 <= probe["duration"] <= 140.0):
-        raise RuntimeError(f"video duration outside the approximately-two-minute target: {probe['duration']:.2f}s")
-    rms, peak = audio_levels(output)
+    if probe["fps"] is None or abs(probe["fps"] - FPS) > 0.02:
+        raise RuntimeError(f"expected {FPS} fps, got {probe['fps']!r}")
+    if probe["audio_codec"] != "aac":
+        raise RuntimeError(f"expected AAC audio, got {probe['audio_codec']!r}")
+    expected = timeline.total_seconds
+    if abs(probe["duration"] - expected) > 0.10:
+        raise RuntimeError(
+            f"duration mismatch: expected {expected:.3f}s, got {probe['duration']:.3f}s"
+        )
+    if not (min_seconds <= probe["duration"] <= max_seconds):
+        raise RuntimeError(
+            f"video duration {probe['duration']:.2f}s is outside "
+            f"the requested {min_seconds:.1f}-{max_seconds:.1f}s range"
+        )
+
+    frames = _count_video_frames(video)
+    if frames != timeline.total_frames:
+        raise RuntimeError(
+            f"frame count mismatch: encoded {frames}, expected {timeline.total_frames}"
+        )
+
+    atoms = _mp4_atom_order(video)
+    order = [kind for kind, _ in atoms]
+    if "moov" not in order or "mdat" not in order or order.index("moov") > order.index("mdat"):
+        raise RuntimeError(f"MP4 is not faststart (atom order: {order})")
+
+    rms, peak = _verify_audio(video)
     if rms < 0.004 or peak < 0.03:
-        raise RuntimeError(f"audio appears silent or near-silent (RMS={rms:.5f}, peak={peak:.5f})")
+        raise RuntimeError(
+            f"audio appears silent (RMS={rms:.5f}, peak={peak:.5f})"
+        )
 
-    decode = subprocess.run(
-        [FFMPEG, "-v", "error", "-i", str(output), "-f", "null", "-"],
-        capture_output=True,
-        text=True,
-    )
-    if decode.returncode != 0 or decode.stderr.strip():
-        raise RuntimeError(f"decode validation failed:\n{decode.stderr[-4000:]}")
-
-    # Read a frame from every actual chapter, not fixed fractions of the film.
-    elapsed = 0.0
-    for index, duration in enumerate(durations, start=1):
-        frame = verification_dir / f"frame_{index:02d}.jpg"
-        timestamp = elapsed + duration / 2
-        elapsed += duration
-        run(
+    for chapter in timeline.chapters:
+        timestamp = chapter.start + chapter.duration / 2.0
+        frame_path = verify_dir / f"chapter_{chapter.index + 1:02d}.jpg"
+        assert FFMPEG is not None
+        _run(
             [
                 FFMPEG,
                 "-y",
+                "-v",
+                "error",
                 "-ss",
                 f"{timestamp:.3f}",
                 "-i",
-                str(output),
+                str(video),
                 "-frames:v",
                 "1",
                 "-q:v",
                 "2",
-                str(frame),
+                str(frame_path),
             ]
         )
-        with Image.open(frame) as image:
-            if image.size != (1920, 1080):
-                raise RuntimeError(f"sampled frame has wrong size: {image.size}")
+        with Image.open(frame_path) as image:
+            if image.size != (WIDTH, HEIGHT):
+                raise RuntimeError(
+                    f"sampled frame {frame_path.name} has wrong size: {image.size}"
+                )
             stat = ImageStat.Stat(image.convert("L"))
-            if stat.stddev[0] < 8.0:
-                raise RuntimeError(f"sampled frame looks blank: {frame} stddev={stat.stddev[0]:.2f}")
+            if stat.stddev[0] < 5.0:
+                raise RuntimeError(
+                    f"sampled frame looks blank: {frame_path.name} "
+                    f"stddev={stat.stddev[0]:.2f}"
+                )
 
     print(
-        "verified: "
-        f"{probe['width']}x{probe['height']} {probe['video_codec']}/{probe['audio_codec']}, "
-        f"{probe['duration']:.2f}s, audio RMS={rms:.4f}, peak={peak:.3f}, "
-        f"size={output.stat().st_size / 1_000_000:.1f} MB"
+        "QA passed: "
+        f"{probe['width']}x{probe['height']} {probe['video_codec']}/{probe['audio_codec']} "
+        f"{probe['fps']:.0f}fps, {probe['duration']:.3f}s, "
+        f"{frames} frames, faststart, audio RMS={rms:.4f}, peak={peak:.3f}"
     )
 
 
-def main() -> None:
-    global VOICE, RATE
+# ---------------------------------------------------------------------------
+# Atomic writes
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temp_name = tempfile.mkstemp(
+        prefix=f".{path.name}.", dir=path.parent
+    )
+    temp = Path(temp_name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.replace(temp, path)
+    finally:
+        if temp.exists():
+            temp.unlink()
+
+
+# ---------------------------------------------------------------------------
+# CLI
+
+
+def _timing_document(timeline: FilmTimeline, cues: Sequence[Cue]) -> dict:
+    return {
+        "fps": FPS,
+        "width": WIDTH,
+        "height": HEIGHT,
+        "total_frames": timeline.total_frames,
+        "duration": round(timeline.total_seconds, 6),
+        "head_seconds": HEAD_SECONDS,
+        "tail_seconds": TAIL_SECONDS,
+        "chapters": [
+            {
+                "index": chapter.index,
+                "number": chapter.index + 1,
+                "start": round(chapter.start, 6),
+                "duration": round(chapter.duration, 6),
+                "sentence_starts": [round(value, 6) for value in chapter.sentence_starts],
+                "sentences": list(chapter.sentences),
+                "recorded": chapter.recorded,
+            }
+            for chapter in timeline.chapters
+        ],
+        "subtitle_cues": len(cues),
+    }
+
+
+def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--taxi-summary", type=Path, default=mv.TAXI_SUMMARY_JSON)
-    parser.add_argument("--overview", type=Path, default=mv.OVERVIEW_PNG)
-    parser.add_argument("--output", type=Path, default=ROOT / "tabpfn4_covertype_story.mp4")
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=ROOT / "tabpfn4_covertype_story.mp4",
+        help="final MP4 path (SRT is written beside it)",
+    )
+    parser.add_argument(
+        "--timing-json",
+        type=Path,
+        help="write frame-aligned chapter starts, durations and sentence starts",
+    )
+    parser.add_argument(
+        "--audio-dir",
+        type=Path,
+        help="use recorded 01.wav or voice_01.wav per chapter instead of say",
+    )
     parser.add_argument("--voice", default=VOICE)
     parser.add_argument("--rate", type=int, default=RATE)
-    parser.add_argument("--audio-dir", type=Path, help="use voice_01.wav, voice_02.wav, ... instead of macOS say")
-    args = parser.parse_args()
+    parser.add_argument("--no-sfx", action="store_true", help="disable original sound design")
+    parser.add_argument("--ffmpeg", type=Path, help="explicit ffmpeg executable")
+    parser.add_argument(
+        "--min-seconds",
+        type=float,
+        default=DEFAULT_MIN_SECONDS,
+        help="QA lower duration bound (default: 70)",
+    )
+    parser.add_argument(
+        "--max-seconds",
+        type=float,
+        default=DEFAULT_MAX_SECONDS,
+        help="QA upper duration bound (default: 125)",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    global FFMPEG
+    args = _parse_args(argv)
+    if args.min_seconds > args.max_seconds:
+        raise SystemExit("--min-seconds must not exceed --max-seconds")
     if not args.audio_dir and not shutil.which("say"):
-        parser.error("provide --audio-dir with recorded narration or run on macOS with say")
+        raise SystemExit("provide --audio-dir with recorded narration or run on macOS with say")
+    audio_dir = args.audio_dir.expanduser().resolve() if args.audio_dir else None
+    if audio_dir and not audio_dir.is_dir():
+        raise SystemExit(f"audio directory does not exist: {args.audio_dir}")
 
-    VOICE = args.voice
-    RATE = args.rate
+    try:
+        from motion_film import load_film, render_frame
+    except ImportError as exc:
+        raise SystemExit(
+            "cannot import motion_film.load_film/render_frame; "
+            f"run from the project containing motion_film.py ({exc})"
+        ) from exc
 
-    story = mv.load_story(args.taxi_summary)
-    narrations = mv.build_narrations(story)
-    if len(narrations) != len(mv.SLIDE_BUILDERS):
-        raise RuntimeError("narration and slide counts do not match")
+    FFMPEG = _resolve_ffmpeg(args.ffmpeg)
+    film = load_film()
+    output = args.output.expanduser().resolve()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    subtitle = output.with_suffix(".srt")
+    timing_path = args.timing_json.expanduser().resolve() if args.timing_json else None
+    if timing_path:
+        timing_path.parent.mkdir(parents=True, exist_ok=True)
+        if timing_path in {output, subtitle}:
+            raise SystemExit("--timing-json must differ from the MP4 and SRT paths")
 
-    mv.write_overview(story, args.overview)
-    print(f"overview: {args.overview}")
-
-    with tempfile.TemporaryDirectory(prefix="tabpfn4_day1_") as temp_name:
+    with tempfile.TemporaryDirectory(prefix="tabpfn4_day1_motion_") as temp_name:
         temp = Path(temp_name)
-        slide_dir = temp / "slides"
-        audio_dir = temp / "audio"
-        segment_dir = temp / "segments"
-        verify_dir = temp / "verify"
-        for directory in (slide_dir, audio_dir, segment_dir, verify_dir):
-            directory.mkdir(parents=True)
+        timeline, voice_track = _build_timeline(
+            film,
+            temp,
+            audio_dir=audio_dir,
+            voice=args.voice,
+            rate=args.rate,
+        )
+        _activate_sequence(film, timeline, render_frame)
+        soundtrack = _mix_soundtrack(
+            timeline, voice_track, temp, use_sfx=not args.no_sfx
+        )
+        cues = _build_cues(timeline)
+        _validate_cues(cues, timeline.total_seconds)
 
-        slides = mv.write_slides(story, slide_dir)
-        segments: list[Path] = []
-        durations = []
-        cues = []
-        for index, (slide, narration) in enumerate(zip(slides, narrations), start=1):
-            voice = audio_dir / f"voice_{index:02d}.aiff"
-            segment = segment_dir / f"segment_{index:02d}.mp4"
-            if args.audio_dir:
-                voice = args.audio_dir / f"voice_{index:02d}.wav"
-                if not voice.is_file():
-                    raise SystemExit(f"missing narration: {voice}")
-                spans = [(narration, audio_duration(voice))]
-            else:
-                spans = narrated_chapter(narration, voice)
-            duration = audio_duration(voice)
-            cues.extend(caption_block(spans, sum(durations), duration))
-            durations.append(duration + TAIL_PADDING)
-            encode_segment(slide, voice, segment, duration)
-            segments.append(segment)
-            print(f"slide {index}: {duration:5.1f}s narration + {TAIL_PADDING:.2f}s pad")
+        with tempfile.TemporaryDirectory(dir=output.parent, prefix=".build_") as stage_name:
+            stage = Path(stage_name)
+            candidate_mp4 = stage / "candidate.mp4"
+            candidate_srt = stage / "candidate.srt"
+            verify_dir = stage / "verify"
+            verify_dir.mkdir()
 
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=args.output.parent) as staging:
-            candidate = Path(staging) / "story.mp4"
-            concat_segments(segments, candidate)
-            verify_final(candidate, durations, verify_dir)
-            subtitle = candidate.with_suffix(".srt")
-            write_srt(subtitle, cues)
-            candidate.replace(args.output)
-            subtitle.replace(args.output.with_suffix(".srt"))
-        print(f"wrote {args.output} ({sum(durations):.2f}s target)")
+            _write_srt(candidate_srt, cues)
+            timing_doc = _timing_document(timeline, cues)
+            timing_text = json.dumps(timing_doc, indent=2, ensure_ascii=False) + "\n"
+            _encode(timeline, soundtrack, candidate_mp4)
+            _verify_final(
+                candidate_mp4,
+                timeline,
+                min_seconds=args.min_seconds,
+                max_seconds=args.max_seconds,
+                verify_dir=verify_dir,
+            )
+
+            if timing_path:
+                _atomic_write_text(timing_path, timing_text)
+            os.replace(candidate_mp4, output)
+            os.replace(candidate_srt, subtitle)
+
+    print(
+        f"wrote {output} ({timeline.total_seconds:.3f}s, {timeline.total_frames} frames)\n"
+        f"wrote {subtitle}\n"
+        + (f"wrote {timing_path}\n" if timing_path else "")
+        + f"sound design: {'off' if args.no_sfx else 'on'}"
+    )
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (RuntimeError, ValueError, FileNotFoundError, OSError) as exc:
+        raise SystemExit(f"error: {exc}") from None
