@@ -1,2 +1,0 @@
-Account snapshot after Covertype and Yellow Taxi experiments (UTC).
-Currently, you have used 4319703 of the allowed limit of 5000000 credits. The limit will reset at 2027-01-01 00:00:00 UTC.

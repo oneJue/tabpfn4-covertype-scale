@@ -1,3 +1,2 @@
 # Optional bundled encoder instead of a system ffmpeg. Install after requirements.lock.
 imageio-ffmpeg==0.8.2
-pillow==13.0.0

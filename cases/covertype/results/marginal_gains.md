@@ -1,2 +1,0 @@
-- 100,000 → 250,000: +1.29 accuracy points and 1,502 fewer test errors with 150,000 additional training rows (net count; not individual fixes).
-- 250,000 → 464,809: +0.65 accuracy points and 759 fewer test errors with 214,809 additional training rows (net count; not individual fixes).

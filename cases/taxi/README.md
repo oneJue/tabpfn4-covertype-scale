@@ -1,14 +1,23 @@
 # NYC Yellow Taxi · predicting trip duration at pickup
 
-On the same 28,000 rides, giving TabPFN-4 the full January training history rather than a random 100,000 trips reduced mean absolute error by **6.6 seconds**. The average hides a difference: the reduction was **2.08 minutes** on rarely seen routes and **2.7 seconds** on common routes.
+TabPFN-4 learned from trips completed by January 24, 2024, then predicted the duration of 28,000 rides the following week. Using all 2,205,325 eligible training trips instead of a random 100,000 cut mean absolute error by **6.6 seconds** overall. The gain was **2.08 minutes** on rarely seen routes and **2.7 seconds** on common routes.
 
 ## Who benefited from more history?
 
-A route is a directed pair of pickup and destination zones. Of the test rides, **507** followed routes seen 1–9 times in the full training history; their mean absolute error fell from **10.57 to 8.49 minutes**. Another **25,940** followed routes seen at least 100 times. These frequency bands use the same historical counts for every model; the counts are not model inputs.
+A route is a directed pair of pickup and destination zones. Of the test rides, **507** followed routes seen 1–9 times in the full training history; their mean absolute error fell from **10.57 to 8.49 minutes**. Another **25,940** followed routes seen at least 100 times. The bands are 0 unseen, 1–9 rare, 10–99 intermediate, and 100+ common full-history trips; they use the same counts for every model and are not model inputs.
 
 ![Change in mean absolute ETA error by test day and historical route frequency](results/figures/taxi_slices.png)
 
-For a five-minute tolerance, **868** predictions moved inside the margin and **658** moved outside: **210 fewer misses** over the week. These are paired changes on actual sampled rides, not extrapolations to all NYC traffic. [Paired counts](results/slices_pairs.csv) · [Per-model counts](results/slices_models.csv) · [Definitions](results/slices_notes.md)
+From random 100k to full, **868** predictions moved inside the five-minute tolerance and **658** moved outside: **210 fewer misses** over the week. These are paired changes on the same sampled rides, not extrapolations to all NYC traffic; each ride has equal weight and no confidence interval is claimed. [Paired counts](results/slices_pairs.csv) · [Per-model counts](results/slices_models.csv)
+
+<details>
+<summary>How to read the slice CSVs</summary>
+
+- **Coverage:** `n_routes` counts distinct directed routes before filtering. `n_valid` counts rides with a finite prediction; `n_paired` counts rides with finite predictions from both models. Empty groups have zero counts and no mean.
+- **Error:** MAE is in minutes. Positive `mae_gain_min` means lower error for the candidate. `better`, `tied` and `worse` compare absolute errors on the same rides; `improved_ge_Nm` and `worsened_ge_Nm` count changes of at least N minutes.
+- **Five-minute tolerance:** `within_5m` includes exactly five minutes; `over_5m` does not. `entered_within_5m` and `left_within_5m` count rides that crossed the threshold in either direction.
+
+</details>
 
 ## Training budget and baselines
 
@@ -45,8 +54,9 @@ Source: [NYC TLC trip records](https://www.nyc.gov/site/tlc/about/tlc-trip-recor
 From the repository root, after [installing the pinned environment](../../README.md#reproduce-either-case):
 
 ```bash
-./run_all.sh report taxi   # verify against the saved predictions and rebuild slices offline
-./run_all.sh paid taxi     # optional: new hosted run in an isolated directory
+./run_all.sh report taxi
 ```
+
+This verifies the saved predictions and rebuilds the slice tables and figure. For **new, paid predictions** instead, use `./run_all.sh paid taxi`.
 
 **Code path:** [data and cohort construction](data.py) → [prediction, checkpoints and metering](predict.py) → [score verification](report.py) → [route/day slices](slices.py). The [case CLI](experiment.py) connects the steps. To verify just the [saved trip-level predictions](results/predictions.csv.gz), run `.venv/bin/python -m cases.taxi.experiment report`.

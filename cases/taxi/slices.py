@@ -179,16 +179,10 @@ def plot(pairs: pd.DataFrame, days: int, path: Path) -> None:
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--input",
-        type=Path,
-        default=None,
-        help="prediction CSV; defaults to RESULTS_DIR/predictions.csv.gz",
-    )
     parser.add_argument("--results-dir", type=Path, default=DEFAULT_RESULTS)
     args = parser.parse_args(argv)
 
-    input_path = args.input or args.results_dir / "predictions.csv.gz"
+    input_path = args.results_dir / "predictions.csv.gz"
     frame, errors = load(input_path)
     models, pairs = summarize(frame, errors)
     figures = args.results_dir / "figures"
@@ -199,20 +193,9 @@ def main(argv: list[str] | None = None) -> None:
 
     days = frame.day.nunique()
     plot(pairs, days, figures / "taxi_slices.png")
-    notes = f"""# Taxi trip duration error
-
-Coverage: {len(frame):,} unique test trips across {days} observed service days ({frame.day.min()} through {frame.day.max()}). Geographic scope is the sampled city. Geographic transfer was not evaluated. Counts are observed sample trips, without expansion to citywide totals. Each trip has equal weight in pooled MAE. Service-day rows show descriptive variation. No row bootstrap or confidence interval is used.
-
-Route bands use full training-history counts for each directed pickup/dropoff pair: 0 unseen, 1–9 rare, 10–99 intermediate, 100+ common. These counts describe full-history exposure for every model. n_routes counts distinct test routes before prediction filtering.
-
-slices_models.csv: n_valid is the number of finite predictions. MAE is in minutes. within includes equality and over is strict.
-
-slices_pairs.csv: each comparison retains row IDs with finite predictions from both models. Compare n_paired to n_test for coverage. Positive mae_gain_min means lower candidate MAE on these same rides. better/tied/worse compare absolute errors. improved_ge and worsened_ge count changes of at least the named minutes. entered_within and left_within count crossings of the inclusive absolute-error threshold. Empty slices have zero counts and undefined means.
-"""
-    (args.results_dir / "slices_notes.md").write_text(notes, encoding="utf-8")
     print(
         f"{len(frame):,} trips, {days} service days. "
-        f"Tables in {args.results_dir}, figure in {figures}."
+        f"Tables and figure rebuilt in {args.results_dir}."
     )
 
 

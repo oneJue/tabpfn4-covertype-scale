@@ -1,38 +1,7 @@
-#!/usr/bin/env python3
-"""Encode the Day 1 motion film, narration, sound design, subtitles, and QA.
+"""Encode media/day1.mp4 and its English subtitles from the saved scenes and voice tracks.
 
-The visual side is owned by ``scenes.py`` and follows this contract::
-
-    from scenes import load_film, render_frame
-    film = load_film()                 # film.script is list[list[str]]
-    frame = render_frame(
-        film,
-        chapter_index,                 # zero-based
-        local_seconds,                 # seconds from this chapter's start
-        sentence_starts,               # chapter-relative, includes the head
-        chapter_seconds,               # frame-aligned chapter duration
-    )                                  # -> PIL RGB image, 1920x1080
-
-This script owns recorded chapter timing, lightweight chapter-transition SFX,
-SRT generation, frame-accurate H.264/AAC encoding, verification, and atomic
-replacement of the requested outputs.
-
-Examples::
-
-    .venv/bin/python media/build_film.py \
-        --output /tmp/day1.mp4 --timing-json /tmp/day1.timing.json
-
-    .venv/bin/python media/build_film.py \
-        --audio-dir path/to/recorded --no-sfx --timing-json /tmp/day1.timing.json
-
-The default build reads ``media/voiceover/01.flac`` through ``07.flac`` and
-requires ``media/voiceover/alignment.json``. Custom ``--audio-dir`` recordings
-may use ``01.flac``, ``01.wav`` or ``voice_01.wav``; an alignment file beside
-them is optional. When present, its sentence text and measured
-``starts``/``ends`` must match the film narration exactly, and subtitles and
-visual cues use those measured intervals. Without one, custom recordings keep
-the proportional timing fallback. Sound design is limited to quiet
-chapter-transition cues by default. No network, account, or API is used.
+The default build is offline. Use --output to write a separate copy or --help
+for recording, timing and encoder options.
 """
 
 from __future__ import annotations

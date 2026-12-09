@@ -8,7 +8,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.ticker import MaxNLocator
 
-from records import cover_series, load_story
+from records import load_media_results
 
 PAPER, INK, MUTED, RULE = "#fffaf0", "#232a27", "#535d57", "#dcd9cc"
 
@@ -43,8 +43,8 @@ def panel(ax, *, title, metric, rows, values, label, color, sample):
 
 
 def main():
-    story = load_story()
-    taxi, cover = story.series("v4"), cover_series(story, "v4")
+    results = load_media_results()
+    taxi, cover = results.taxi_v4, results.covertype_v4
     fig, axes = plt.subplots(1, 2, figsize=(12.2, 4.45), facecolor=PAPER)
     fig.subplots_adjust(left=0.062, right=0.973, top=0.71, bottom=0.26, wspace=0.28)
     fig.text(
@@ -64,7 +64,7 @@ def main():
         values=[p.rmse for p in taxi],
         label="{:.3f}".format,
         color="#9e3b26",
-        sample=f"Test: {story.test_rows:,} trips from the following week",
+        sample=f"Test: {results.test_trips:,} trips from the following week",
     )
     panel(
         axes[1],

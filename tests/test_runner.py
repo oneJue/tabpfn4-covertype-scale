@@ -2,12 +2,12 @@
 
 import json
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 STUB = """import json, os, sys
@@ -26,7 +26,7 @@ class RunnerTests(unittest.TestCase):
         self.trace = self.root / "trace.jsonl"
         for case, modules in {
             "taxi": ["experiment", "slices"],
-            "covertype": ["experiment", "report", "comparison"],
+            "covertype": ["experiment", "report"],
         }.items():
             directory = self.root / "cases" / case
             (directory / "results").mkdir(parents=True)
@@ -58,8 +58,15 @@ class RunnerTests(unittest.TestCase):
                 other_dir = self.root / "cases" / other
                 hidden = other_dir.rename(self.root / other)
                 self.invoke("report", case)
-                self.assertTrue(
-                    all(Path(cmd[0]).parent.name == case for cmd in self.calls())
+                expected = (
+                    ["experiment.py", "slices.py"] if case == "taxi" else ["report.py"]
+                )
+                self.assertEqual(
+                    [
+                        Path(cmd[0]).relative_to(self.root / "cases" / case).as_posix()
+                        for cmd in self.calls()
+                    ],
+                    expected,
                 )
                 self.trace.unlink()
                 hidden.rename(other_dir)

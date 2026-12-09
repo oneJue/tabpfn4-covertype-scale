@@ -13,7 +13,7 @@ import matplotlib
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from records import TAXI_RESULTS, cover_series, load_story
+from records import TAXI_RESULTS, load_media_results
 
 W, H, SCALE = 1280, 720, 1.5
 SIZE = (1920, 1080)
@@ -121,13 +121,10 @@ class Film:
 
 
 def load_film():
-    story = load_story()
-    taxi = {p.run_id: p for p in story.taxi}
-    small, mid, full = story.series("v4")
-    old = taxi["v35_1m"]
-    if (mid.train_hash, mid.test_hash) != (old.train_hash, old.test_hash):
-        raise ValueError("Matched taxi pair has different row identities")
-    a, _, b = cover_series(story, "v4")
+    results = load_media_results()
+    small, mid, full = results.taxi_v4
+    baseline = results.taxi_v35_at_1m
+    first, _, last = results.covertype_v4
     with (TAXI_RESULTS / "slices_pairs.csv").open() as f:
         pairs = {
             (r["slice"], r["label"]): r
@@ -142,24 +139,24 @@ def load_film():
         small=small,
         mid=mid,
         full=full,
-        old=old,
-        test=story.test_rows,
-        first=a,
-        last=b,
+        baseline=baseline,
+        test=results.test_trips,
+        first=first,
+        last=last,
         win=win,
         loss=loss,
         net=win - loss,
-        delta=(small.mae - full.mae) * 60,
         rare=float(rare["mae_gain_min"]),
         rare_n=int(rare["n_paired"]),
         common=float(common["mae_gain_min"]) * 60,
         common_n=int(common["n_paired"]),
-        speed=old.seconds / mid.seconds,
-        cost=mid.tokens / old.tokens,
-        errors1=round(a.test_rows * (1 - a.accuracy)),
-        errors2=round(b.test_rows * (1 - b.accuracy)),
+        speed=baseline.seconds / mid.seconds,
+        cost=mid.tokens / baseline.tokens,
+        net_forest=(
+            round(first.test_rows * (1 - first.accuracy))
+            - round(last.test_rows * (1 - last.accuracy))
+        ),
     )
-    v["net_forest"] = v["errors1"] - v["errors2"]
     templates = json.loads((Path(__file__).parent / "narration.json").read_text())
     return Film(v, [[line.format(**v) for line in scene] for scene in templates])
 
@@ -554,7 +551,7 @@ def meter_scene(f, t, st, dur):
     meter(g, 59, 263, 1160, 287)
     left, right = 125, 1155
     for i, (r, name, hue) in enumerate(
-        [(v["mid"], "TabPFN-4", YELLOW), (v["old"], "TabPFN-3.5", "#ace1cb")]
+        [(v["mid"], "TabPFN-4", YELLOW), (v["baseline"], "TabPFN-3.5", "#ace1cb")]
     ):
         y = 315 + 120 * i
         at = st[0] if i == 0 else st[1]
@@ -569,7 +566,7 @@ def meter_scene(f, t, st, dur):
             hue,
         )
         g.line([(left, y + 67), (right, y + 67)], "#455653", 4)
-        endpoint = left + (right - left) * (r.seconds / v["old"].seconds) * pr
+        endpoint = left + (right - left) * (r.seconds / v["baseline"].seconds) * pr
         g.line([(left, y + 67), (endpoint, y + 67)], hue, 6)
         g.oval(endpoint, y + 67, 6, 6, hue)
         if pr > 0.95:
@@ -658,7 +655,7 @@ def forest(f, t, st, dur):
         g.text(
             68,
             587,
-            f"{v['errors1'] - v['errors2']:,} fewer errors",
+            f"{v['net_forest']:,} fewer errors",
             39,
             "italic",
             FOREST,

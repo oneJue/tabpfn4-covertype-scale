@@ -44,7 +44,9 @@ def dataset_sha256(X: np.ndarray, y: np.ndarray) -> str:
 
 
 def split_sha256(train_idx: np.ndarray, test_idx: np.ndarray) -> str:
-    return sha256_arrays([("train_idx", train_idx, "<i8"), ("test_idx", test_idx, "<i8")])
+    return sha256_arrays(
+        [("train_idx", train_idx, "<i8"), ("test_idx", test_idx, "<i8")]
+    )
 
 
 def sample_sha256(run_idx: np.ndarray) -> str:
@@ -91,72 +93,59 @@ def test_errors(run: dict) -> int:
     rows = int(run["test_rows"])
     accuracy = float(run["metrics"]["accuracy"])
     errors = int(round(rows * (1.0 - accuracy)))
-    if not 0 <= errors <= rows or not np.isclose(accuracy, 1 - errors / rows, rtol=0, atol=1e-12):
-        raise ValueError(f"Accuracy does not imply an integer error count: {run['run_id']}")
+    if not 0 <= errors <= rows or not np.isclose(
+        accuracy, 1 - errors / rows, rtol=0, atol=1e-12
+    ):
+        raise ValueError(
+            f"Accuracy does not imply an integer error count: {run['run_id']}"
+        )
     return errors
 
 
-def require_publication_evidence(results_dir: Path) -> None:
-    """Reject fresh hosted output that lacks the frozen publication bundle."""
-    required = ("covertype_protocol.json", "runs_main.json", "runs_baseline35.json")
-    missing = [name for name in required if not (results_dir / name).is_file()]
-    if missing:
+def load_publication_runs(results_dir: Path) -> tuple[list[dict], dict]:
+    """Read the six saved records and check their conditions against the reconstruction."""
+    snapshot = results_dir / "covertype_protocol.json"
+    if not snapshot.is_file():
         raise FileNotFoundError(
-            f"Offline publication-evidence bundle is incomplete in {results_dir}: "
-            f"missing {', '.join(missing)}. Fresh hosted output does not create the "
-            "protocol snapshot and is not a publication-report input."
+            f"Missing {snapshot}; this report requires the saved protocol snapshot."
         )
-
-
-def load_protocol_evidence(
-    runs: list[dict], results_dir: Path = DEFAULT_RESULTS_DIR
-) -> tuple[dict | None, str | None]:
-    # Frozen reconstruction, not execution-time evidence. No dataset access here.
-    snapshot_path = results_dir / "covertype_protocol.json"
-    if not snapshot_path.exists():
-        raise FileNotFoundError(
-            f"Publication evidence snapshot missing: {snapshot_path}. "
-            "Fresh hosted output does not create this snapshot; render only an offline "
-            "publication-evidence copy that contains covertype_protocol.json."
-        )
-    evidence = json.loads(snapshot_path.read_text())
+    evidence = json.loads(snapshot.read_text())
     expected_sizes = [100000, 250000, evidence["train_rows"]]
     if [s["actual_rows"] for s in evidence["samples"]] != expected_sizes:
         raise ValueError("Incomplete protocol snapshot")
-    for model in ("v4_default", "v3.5_default"):
-        group = [r for r in runs if r["model_path"] == model]
+    runs = []
+    for model, filename in (
+        ("v4_default", "runs_main.json"),
+        ("v3.5_default", "runs_baseline35.json"),
+    ):
+        group = json.loads((results_dir / filename).read_text())
         if sorted(r["train_rows_actual"] for r in group) != expected_sizes:
-            raise ValueError(f"Incomplete or duplicated publication matrix: {model}")
+            raise ValueError(
+                f"Expected one {model} record for each training size in {filename}"
+            )
         for r in group:
             n = r["train_rows_actual"]
             if (
-                r["run_id"] != f"{model}-{n}-4est-seed42"
+                r["model_path"] != model
+                or r["run_id"] != f"{model}-{n}-4est-seed42"
                 or r["n_estimators"] != 4
                 or n != r["train_rows_requested"]
                 or r["test_rows"] != evidence["test_rows"]
                 or r["usage_after"] - r["usage_before"] != r["usage_delta"]
             ):
                 raise ValueError(f"Invalid publication condition: {r['run_id']}")
-    if len(runs) != 6:
-        raise ValueError("Expected exactly six published records")
-    return evidence, None
+            test_errors(r)
+        runs.extend(sorted(group, key=lambda r: r["train_rows_actual"]))
+    return runs, evidence
 
 
-def expected_samples(evidence: dict | None) -> dict[int, dict]:
-    if not evidence:
-        return {}
-    return {int(item["requested_rows"]): item for item in evidence["samples"]}
-
-
-def run_evidence_status(run: dict, evidence: dict | None) -> str:
-    if evidence is None:
-        return "not recomputed"
-    sample = expected_samples(evidence).get(int(run["train_rows_requested"]))
-    if sample is None:
-        return "size missing from audit"
+def run_evidence_status(run: dict, evidence: dict) -> str:
+    sample = next(
+        s for s in evidence["samples"] if s["actual_rows"] == run["train_rows_actual"]
+    )
     recorded_sample = run.get("sample_sha256")
     if not recorded_sample:
-        return "legacy: no sample hash"
+        return "no recorded sample hash"
     if recorded_sample != sample["sample_sha256"]:
         return "sample hash mismatch"
     if not run.get("protocol_fingerprint"):
@@ -172,7 +161,11 @@ def run_evidence_status(run: dict, evidence: dict | None) -> str:
         n_estimators=int(run["n_estimators"]),
         seed=int(evidence["seed"]),
     )
-    return "validated" if run.get("protocol_fingerprint") == expected else "fingerprint mismatch"
+    return (
+        "validated"
+        if run.get("protocol_fingerprint") == expected
+        else "fingerprint mismatch"
+    )
 
 
 def display_path(path: Path) -> str:

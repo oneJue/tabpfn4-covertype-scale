@@ -17,7 +17,7 @@ HELP
 fail() { printf '%s\n' "$*" >&2; exit 2; }
 mode=${1:-report}; scope=${2:-all}
 case "$mode" in -h|--help) usage; exit 0;; report|paid) ;; *) usage >&2; exit 2;; esac
-case "$scope" in cover) scope=covertype;; all|taxi|covertype) ;; *) usage >&2; exit 2;; esac
+case "$scope" in all|taxi|covertype) ;; *) usage >&2; exit 2;; esac
 selected() { [[ $scope == all || $scope == "$1" ]]; }
 
 data="$root/.data/yellow_tripdata_2024-01.parquet"
@@ -40,7 +40,6 @@ if [[ $mode == report ]]; then
   fi
   if selected covertype; then
     "$py" -m cases.covertype.report
-    "$py" -m cases.covertype.comparison
   fi
   if [[ $scope == all ]]; then "$py" media/overview.py; fi
   exit 0
