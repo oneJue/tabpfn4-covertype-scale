@@ -1,4 +1,4 @@
-# Advent of TabPFN-4 · Day 1
+# Day 1 submission · Go Big with TabPFN-4
 
 ## Title
 
@@ -6,9 +6,9 @@ When does a taxi ETA need two million trips?
 
 ## Short description
 
-We tested how much training history helps a rider’s ETA. Across 28,000 later NYC Yellow Taxi trips, increasing TabPFN-4 from 100k to all 2.21M eligible training trips brought 868 rides inside a five-minute error margin and moved 658 outside. On rare routes, average absolute error fell by 2.08 minutes. On the same 1M training rows, TabPFN-4 finished in 34.8 s versus 407.0 s for TabPFN-3.5. A second, seven-class Covertype experiment cut net errors from 4,269 to 2,008. The repository includes measured costs, paired taxi predictions, one-command reproduction and a narrated walkthrough.
+We tested TabPFN-4 on 28,000 NYC taxi rides from a later week. Using 2.21M past trips instead of 100k cut average absolute error by just 6.6 seconds overall, but by 2.08 minutes on rarely seen routes. On the same 1M training trips, v4 finished the batch in 34.8 seconds versus 407.0 for v3.5, at twice the token cost. On UCI Covertype, accuracy rose from 96.33% to 98.27% as training grew from 100k to all 464,809 plots.
 
 ## Links
 
-- [Repository and results](https://github.com/oneJue/tabpfn4-covertype-scale)
-- [Video](https://github.com/oneJue/tabpfn4-covertype-scale/blob/main/tabpfn4_covertype_story.mp4)
+- Project: https://github.com/oneJue/tabpfn4-covertype-scale
+- Narrated film (MP4, 1:43): https://raw.githubusercontent.com/oneJue/tabpfn4-covertype-scale/b1a50950e7b55602289743527aa69d381a2717d0/tabpfn4_covertype_story.mp4

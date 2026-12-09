@@ -1,10 +1,12 @@
 # When does a taxi ETA need two million trips?
 
-**Advent of TabPFN-4 · Day 1**
+[Advent of TabPFN-4 · Day 1: Go Big with TabPFN-4](https://platform.priorlabs.ai/advent/day/1) · Track: **Get the most out of it**
 
-A rider gives their destination at pickup. How much trip history helps estimate their arrival time? On 28,000 later NYC Yellow Taxi rides, increasing TabPFN-4’s training history from 100,000 to 2,205,325 trips reduced RMSE from **5.375 to 5.127 minutes**. The average absolute miss fell by just **6.6 seconds**. The biggest gains per ride appeared on routes with few historical examples.
+A rider gives their destination at pickup. How much trip history helps estimate their arrival time? On 28,000 later NYC Yellow Taxi rides, increasing TabPFN-4’s training history from 100,000 to 2,205,325 trips reduced RMSE from **5.375 to 5.127 minutes**. The average absolute miss fell by only **6.6 seconds** overall, but by **2.08 minutes** on the 507 test rides whose routes appeared just 1–9 times in the full training history.
 
-[Watch the 1:43 illustrated short film](https://raw.githubusercontent.com/oneJue/tabpfn4-covertype-scale/main/tabpfn4_covertype_story.mp4) · [Preview the seven scenes](media/storyboard.jpg) · [English subtitles](tabpfn4_covertype_story.srt) · [Read the data protocol](DATA.md) · [Download the paired predictions](results/taxi/predictions.csv.gz)
+[Download the narrated film (MP4 · 1:43)](https://raw.githubusercontent.com/oneJue/tabpfn4-covertype-scale/b1a50950e7b55602289743527aa69d381a2717d0/tabpfn4_covertype_story.mp4) · [Preview the seven scenes](media/storyboard.jpg) · [English subtitles](tabpfn4_covertype_story.srt)
+
+[Taxi regression](#what-changes-for-a-rider) · [Forest classification](#does-scale-help-on-a-different-task) · [Reproduce the results](#reproduce) · [Data protocol](DATA.md) · [Paired predictions](results/taxi/predictions.csv.gz)
 
 ![Taxi error by history size with the main results from forest cover classification](results/figures/day1_overview.png)
 
