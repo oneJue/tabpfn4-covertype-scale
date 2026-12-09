@@ -1,49 +1,45 @@
 # When does a taxi ETA need two million trips?
 
-[Advent of TabPFN-4 · Day 1: Go Big with TabPFN-4](https://platform.priorlabs.ai/advent/day/1) · Track: **Get the most out of it**
+On rarely seen routes, the extra history mattered. We gave TabPFN-4 **2,205,325** past NYC taxi trips instead of a random **100,000**, then compared its predictions on the same 28,000 rides the following week. The average absolute ETA error fell by **2.08 minutes** on routes seen only 1–9 times in the full history, but by just **2.7 seconds** on routes seen at least 100 times. Across all rides, the gain was **6.6 seconds**.
 
-A rider gives their destination at pickup. How much trip history helps estimate their arrival time? On 28,000 later NYC Yellow Taxi rides, increasing TabPFN-4’s training history from 100,000 to 2,205,325 trips reduced RMSE from **5.375 to 5.127 minutes**. The average absolute miss fell by only **6.6 seconds** overall, but by **2.08 minutes** on the 507 test rides whose routes appeared just 1–9 times in the full training history.
+**[Download the 1:43 narrated film (MP4)](https://raw.githubusercontent.com/oneJue/tabpfn4-covertype-scale/b1a50950e7b55602289743527aa69d381a2717d0/tabpfn4_covertype_story.mp4)** · [Storyboard](media/storyboard.jpg) · [English subtitles](tabpfn4_covertype_story.srt) · [Reproduce without an API key](#reproduce-the-results)
 
-[Download the narrated film (MP4 · 1:43)](https://raw.githubusercontent.com/oneJue/tabpfn4-covertype-scale/b1a50950e7b55602289743527aa69d381a2717d0/tabpfn4_covertype_story.mp4) · [Preview the seven scenes](media/storyboard.jpg) · [English subtitles](tabpfn4_covertype_story.srt)
+[Advent of TabPFN-4 · Day 1](https://platform.priorlabs.ai/advent/day/1) · Track: *Get the most out of it*
 
-[Taxi regression](#what-changes-for-a-rider) · [Forest classification](#does-scale-help-on-a-different-task) · [Reproduce the results](#reproduce) · [Data protocol](DATA.md) · [Paired predictions](results/taxi/predictions.csv.gz)
+![Taxi ETA error at three training sizes, with full-history results and a comparison on forest cover classification](results/figures/day1_overview.png)
 
-![Taxi error by history size with the main results from forest cover classification](results/figures/day1_overview.png)
+## Which trips got better ETAs?
 
-## What changes for a rider?
+At pickup, the model knows the time, pickup zone and stated destination zone (using the recorded drop-off zone as a proxy). It sees neither distance traveled nor fare. We trained on trips completed before January 25, 2024, then tested on 4,000 rides per day from January 25–31. A route is a pickup–destination zone pair; the reverse direction counts separately.
 
-The model uses pickup time, pickup zone and the rider’s destination zone. Training uses completed trips through January 24, 2024. All models see the same 4,000 test rides from each of the following seven days. A simple baseline returns the historical mean for that directed route, falling back to the citywide training mean on unseen routes.
+Only **507** test rides took the rarely seen routes. Their mean absolute error fell from **10.57 to 8.49 minutes**: the estimates improved, but these rides were still hard to predict. Common routes accounted for **25,940** rides, which helps explain why the overall average barely moved. [See every route group and service day.](results/figures/taxi_slices.png)
 
-| Model and history | Training trips | RMSE, min ↓ | MAE, min ↓ | Miss >5 min ↓ | Fit + predict | Measured tokens |
-|---|---:|---:|---:|---:|---:|---:|
-| Historical route mean | 2,205,325 | 6.380 | 3.989 | 24.61% | unmeasured | 0 |
-| TabPFN-4 · random | 100,000 | 5.375 | 3.353 | 18.31% | 13.2 s | 19,049 |
-| TabPFN-4 · random | 1,000,000 | 5.191 | 3.260 | 17.61% | 34.8 s | 1,033,224 |
-| TabPFN-4 · full | 2,205,325 | **5.127** | **3.242** | **17.56%** | 71.3 s | 1,033,224 |
-| TabPFN-3.5 · same random rows | 1,000,000 | 5.234 | 3.280 | 17.97% | 407.0 s | 516,612 |
-| TabPFN-4 · most recent | 100,000 | 6.032 | 3.968 | 25.71% | 14.1 s | 19,049 |
+With full history instead of 100k, **868** predictions moved within five minutes of the actual trip time, while **658** moved outside that margin. That left **210 fewer misses** across the week. [Paired counts](results/taxi/slices_pairs.csv) · [Trip-level predictions](results/taxi/predictions.csv.gz) · [Data and split](DATA.md)
 
-**Count the passengers on both sides of the average.** Compared with random 100k, full history brought **868** rides inside a five-minute error margin and moved **658** outside it. That leaves **210 fewer misses** across 28,000 rides. For the 507 test rides on routes seen 1–9 times in the full history, MAE fell by **2.08 minutes**. For the 25,940 rides on routes seen at least 100 times, the reduction was **2.7 seconds**. These are observations from this particular week. [Paired counts by day and route](results/taxi/slices_pairs.csv) · [Per-model counts and denominators](results/taxi/slices_models.csv)
+## What did the extra history cost?
 
-![MAE improvement by service day and the amount of route history](results/figures/taxi_slices.png)
+All rows below use the same 28,000 test rides. The route-mean baseline uses all historical trips and falls back to the citywide mean for unseen routes. Times are for one complete `fit` + batch `predict`, not for serving a single ETA.
 
-**Choose the training rows as well as the budget.** The random 100k sample spanned the training window. Selecting only the latest 100k at identical token cost increased RMSE by **0.657 minutes**. With a million identical training rows and two estimators per version, v4 finished the batch in **34.8 s** against **407.0 s** for v3.5 (**11.7×**), used twice as many tokens, and improved RMSE by **0.043 minutes**. From 1M to full, v4 took another 36.5 s for just 15 fewer five-minute misses, at the same measured charge. Those batch times matter for evaluating a fleet of rides. A live single-rider response time would require its own measurement. [Run settings, timings and usage counters](results/taxi/summary.json)
+| Model · training trips | RMSE (min) ↓ | Misses >5 min ↓ | Batch time | Tokens used |
+|---|---:|---:|---:|---:|
+| Route mean · full | 6.380 | 6,891 | Not timed | 0 |
+| v4 · most recent 100k | 6.032 | 7,200 | 14.1 s | 19,049 |
+| v4 · random 100k | 5.375 | 5,127 | 13.2 s | 19,049 |
+| v4 · random 1M | 5.191 | 4,932 | 34.8 s | 1,033,224 |
+| v4 · full 2.21M | **5.127** | **4,917** | 71.3 s | 1,033,224 |
+| v3.5 · same 1M as v4 | 5.234 | 5,032 | 407.0 s | 516,612 |
 
-## Does scale help on a different task?
+At **100k**, sampling across the training window beat taking only the latest trips at the same token cost. Moving from random 100k to **1M** cut the five-minute miss count by **195**. Moving from 1M to full cut it by just **15** more, took 36.5 seconds longer and used the same number of tokens. On identical 1M training rows, v4 ran the batch **11.7× faster** than v3.5 but used **twice the tokens**. [Run settings and usage counters](results/taxi/summary.json)
 
-UCI Covertype predicts one of seven forest cover types from 54 terrain features. Both versions used a fixed stratified 116,203-row holdout and four estimators. The random split measures performance within this dataset. [Classification protocol and reconstructed sample hashes](results/protocol_audit.md)
+## Does the pattern hold for forest cover?
 
-| Training rows | v4 accuracy | v3.5 accuracy | v4 test errors | v4 / v3.5 batch time | v4 / v3.5 tokens |
-|---:|---:|---:|---:|---:|---:|
-| 100,000 | 96.33% | 96.20% | 4,269 | 22.1 / 68.5 s | 111,418 / 55,709 |
-| 250,000 | 97.62% | 97.52% | 2,767 | 31.3 / 139.5 s | 291,744 / 145,872 |
-| 464,809 (full) | **98.27%** | 98.16% | **2,008** | 53.5 / 353.4 s | 702,319 / 351,159 |
+On **UCI Covertype**, the task is to identify one of seven forest cover types from 54 terrain features. On a fixed holdout of 116,203 plots, increasing v4’s training set from 100,000 to 464,809 raised accuracy from **96.33% to 98.27%**: **2,261 fewer errors** (4,269 → 2,008).
 
-From 100k to full, v4 made **2,261 fewer errors**. At full size, v4 finished **6.6×** faster than v3.5 and gained **0.11 percentage points** in overall accuracy. Full-data balanced accuracy favored v3.5, **96.75% vs 96.47%**. The six historical runs retained aggregate scores only. The published code and seed reconstruct nested samples, while the original records support net error differences only. [All classification metrics](results/results_table.md) · [Version comparison](results/model_comparison.csv)
+The choice of metric changes the comparison. With all training rows, v4 had higher overall accuracy than v3.5 (98.27% vs. 98.16%), but **v3.5 had higher balanced accuracy** (96.75% vs. 96.47%) when all seven classes counted equally. This was a random holdout, not a test in a new forest. The six runs retained aggregate scores, so we can count the net difference in errors, not identify which plots changed predictions. [All training sizes](results/model_comparison.csv) · [Split and evidence audit](results/protocol_audit.md)
 
-## Reproduce
+## Reproduce the results
 
-From a clone of this repository, install the pinned Python 3.12 environment once. The default command uses the published predictions and run records to verify taxi metrics and rebuild tables and figures offline.
+From a clone, install the pinned dependencies once. The final command then recomputes taxi metrics from the saved predictions and rebuilds the tables and figures. **No API key, raw trip download or paid inference is needed for the report.**
 
 ```bash
 python3.12 -m venv .venv
@@ -51,10 +47,18 @@ python3.12 -m venv .venv
 ./run_all.sh
 ```
 
-For new hosted predictions, set `TABPFN_TOKEN` in your environment and run `./run_all.sh paid all`. Use `paid taxi` or `paid cover` to run one task. An optional `--data /path/to/yellow_tripdata_2024-01.parquet` supplies an already downloaded taxi file. The command writes a fresh `reruns/` directory and prints the resume command. To request a taxi quote before inference, run `.venv/bin/python taxi.py quote`. [Data download, filters, split and feature definitions](DATA.md)
+<details>
+<summary>Run new hosted predictions (paid)</summary>
 
-**Cost and timing.** The five hosted taxi runs consumed **2,621,158 tokens** and the six classification runs **1,658,221**, totaling **4,279,379**. The prior smoke test used another 40,324. Each run’s usage is the account-counter change around the request. Taxi v4 1M and full received identical quotes and charges. Logged row counts describe what the client supplied. The hosted service controls the internal computation. Data processing ran on Apple Silicon with Python 3.12.13 and `tabpfn-client 0.11.4`. The hosted accelerator model and count were unavailable. Times cover `fit()` through the end of batch prediction, including transport and service overhead, with one observation per configuration. [Taxi records](results/taxi/summary.json) · [Covertype v4](results/runs_main.json) · [Covertype v3.5](results/runs_baseline35.json)
+Set `TABPFN_TOKEN` in your environment. To get a taxi token estimate before inference, run `.venv/bin/python taxi.py quote`. To rerun both tasks, use `./run_all.sh paid all`; use `paid taxi` or `paid cover` for just one. The script writes to a fresh `reruns/` directory and prints the command to resume it. For a local taxi Parquet file, pass `--data /path/to/yellow_tripdata_2024-01.parquet`.
 
-**Video rebuild.** Run `.venv/bin/python build_video.py` to render the film and its English subtitles from the published data. Use system ffmpeg, or install `requirements-video.txt` for the bundled encoder. The seven lossless voice tracks and their cue times are in [`media/voiceover`](media/voiceover). Rebuilding the film uses those tracks offline: no system voice, model download or service account is needed. `--no-sfx` also removes the quiet paper sound at scene changes.
+The 11 hosted runs used **4,279,379 tokens** (2,621,158 taxi + 1,658,221 Covertype), excluding a separate 40,324-token smoke test. Usage is the change in the account counter around each request. Row counts describe what the client sent, not how the service processed it. Times include transport and service overhead; each configuration was timed once. The client ran on Apple Silicon with Python 3.12.13 and `tabpfn-client 0.11.4`; the service did not expose its accelerator type or count.
 
-**Narration.** Each scene was voiced as one continuous English take with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M), using its `af_heart` voice. The timestamps of the first and last spoken words locate each scripted beat; the captions and number reveals follow those beats. To record a revised script, edit [`media/narration.json`](media/narration.json), run `uv run --script generate_voiceover.py` (downloads the pinned public model on first use), then rebuild the film. For your own recordings, pass `--audio-dir` with `01.wav` through `07.wav`; include a matching `alignment.json` for exact beat timing.
+</details>
+
+<details>
+<summary>Rebuild the narrated film (offline)</summary>
+
+Run `.venv/bin/python build_video.py` with system `ffmpeg` installed (or install `requirements-video.txt`). It uses the [seven saved voice tracks and cue times](media/voiceover) to render the film and subtitles offline. To record a new take, edit the [English script](media/narration.json), run `uv run --script generate_voiceover.py` (downloads the pinned Kokoro model on first use), then rebuild.
+
+</details>
